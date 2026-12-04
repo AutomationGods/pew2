@@ -11,7 +11,8 @@
     "packages/app/src/ui/Handshake.tsx",
     "packages/app/src/pairing.ts",
     "packages/app/src/pairingLink.ts",
-    "packages/app/src/verifyPairing.ts"
+    "packages/app/src/verifyPairing.ts",
+    "packages/app/src/pairingScreenPolicy.ts"
    ],
    "links": [
     "connection"
@@ -75,7 +76,8 @@
     "packages/app/src/streamBatch.ts",
     "packages/app/src/smoothText.ts",
     "packages/app/src/activity.ts",
-    "packages/app/src/retryPrompt.ts"
+    "packages/app/src/retryPrompt.ts",
+    "packages/app/src/errorDedup.ts"
    ],
    "links": [
     "composer",
@@ -358,6 +360,19 @@
    ]
   },
   {
+   "id": "crash-report",
+   "name": "Crash Report",
+   "area": "Phone App",
+   "say": "Shows a render crash on screen and keeps the last fatal error on the phone so it can be read after relaunch.",
+   "files": [
+    "packages/app/src/ui/ErrorBoundary.tsx",
+    "packages/app/src/crashLog.ts"
+   ],
+   "links": [
+    "home"
+   ]
+  },
+  {
    "id": "daemon-sessions",
    "name": "Agent Sessions",
    "area": "Desktop Daemon",
@@ -564,6 +579,8 @@
   ".expo/",
   "packages/app/store-assets/",
   "packages/app/assets/",
-  "packages/daemon/src/testing/"
+  "packages/daemon/src/testing/",
+  "packages/app/.artifacts/",
+  "packages/app/scripts/"
  ]
 }
