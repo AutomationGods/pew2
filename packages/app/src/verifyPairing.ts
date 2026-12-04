@@ -29,7 +29,7 @@ import type { Pairing } from "./pairingLink";
  * Durable Object, short enough that a dead code is not mistaken for a slow one.
  * The user is watching a spinner for this whole time, so it cannot grow much.
  */
-export const VERIFY_TIMEOUT_MS = 8000;
+const VERIFY_TIMEOUT_MS = 8000;
 
 /**
  * What the user sees when the handshake never happens.
