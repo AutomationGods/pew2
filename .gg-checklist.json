@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "items": {
+    "agent-setup": {
+      "checkedAt": "2026-12-04T06:42:55.764Z",
+      "commit": "8a21982",
+      "uncommittedChanges": true,
+      "result": "issues",
+      "summary": "CLAUDE.md is regenerated and checked against the code, but the project has no skills yet for its recurring release work.",
+      "findings": [
+        "Missing skill: .gg/skills/ is empty, but release work recurs on three rails (release.yml tag, build-ipa.sh, relay:deploy). Severity low. Fix: add a release skill."
+      ],
+      "evidence": [
+        "Rewrote CLAUDE.md gg:init block (2878 bytes); checked each named path exists: server.ts, index.ts closeSession, workspace.ts, acp/connect.ts, replayFold.ts",
+        "Read package.json, bunfig.toml, release.yml, ci.yml, eas.json, metro.config.js, providers/bundled.ts, testRoots.test.ts",
+        "Listed .gg/skills: empty",
+        "Scope: repo-root context file and project skills dir",
+        "Not checked: subpackage context files; global skills covering release work"
+      ]
+    }
+  }
+}
