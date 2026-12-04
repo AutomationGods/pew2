@@ -24,3 +24,18 @@ export function showsStop(state: { busy: boolean; loadingSession: boolean }): bo
 export function pressStops(state: { busy: boolean; canSend: boolean }): boolean {
   return state.busy && !state.canSend;
 }
+
+/** What the empty composer says, most pressing reason first. */
+export function composerPlaceholder(state: {
+  listening: boolean;
+  online: boolean;
+  hasAgent: boolean;
+  goals: boolean;
+  inConversation: boolean;
+}): string {
+  if (state.listening) return "Listening...";
+  if (!state.online) return "Offline. Sends when you reconnect";
+  if (!state.hasAgent) return "Waiting for an agent...";
+  if (!state.goals) return "Build anything...";
+  return state.inConversation ? "Message GG Goals..." : "Describe the goal...";
+}

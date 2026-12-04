@@ -4,10 +4,7 @@
  */
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Alert,
   Animated,
-  AppState,
-  Keyboard,
   Pressable,
   StyleSheet,
   View,
@@ -18,171 +15,51 @@ import Reanimated from "react-native-reanimated";
 import { StatusBar } from "expo-status-bar";
 import { theme } from "./theme";
 import { makeStyles as makeAppStyles } from "./appStyles";
-import { useDaemon, type Provider } from "./useDaemon";
-import { projectDrawerRows } from "./historyMetadata";
-import { restorePresentation } from "./restoreState";
+import type { Provider } from "./useDaemon";
 import { currentTool } from "./activity";
-import { dockHeightFor, recordDockHeight, type DockHeights } from "./dockHeight";
-import { ensureNotificationPermission, setOpenConversation } from "./ui/notifier";
-import { useTurnBanners } from "./ui/useTurnBanners";
-import { pushAddress } from "./ui/push";
+import { dockHeightFor, type DockHeights } from "./dockHeight";
+import { setOpenConversation } from "./ui/notifier";
 import { CallScreen } from "./ui/CallScreen";
-import { useVoiceCall } from "./voice/useVoiceCall";
-import { parseIncoming } from "./voice/protocol";
-import { voipAddress } from "./voice/callkit";
-import { ComposerDock, type ComposerDockHandle } from "./ui/ComposerDock";
-import { ChatThread, type ChatThreadRef } from "./ui/ChatThread";
+import type { ComposerDockHandle } from "./ui/ComposerDock";
+import type { ChatThreadRef } from "./ui/ChatThread";
 import { ImageResolverProvider } from "./ui/ChatImage";
-import { CommandSheet } from "./ui/CommandSheet";
-import { NewChatSheet } from "./ui/NewChatSheet";
-import { AttachmentSheet } from "./ui/AttachmentSheet";
 import { useAttachments } from "./ui/useAttachments";
-import { useDictation } from "./ui/useDictation";
-import { QueuedStrip } from "./ui/QueuedStrip";
-import { GOALS_PROVIDER_ID, isGoalsProvider, runningGoalCount } from "./goalsAgent";
+import { GOALS_PROVIDER_ID } from "./goalsAgent";
 import { startingConversation } from "./pendingSession";
-import { loadLastKnown, saveLastKnown } from "./lastKnownStore";
 
-const LAST_KNOWN_STORE = { load: loadLastKnown, save: saveLastKnown } as const;
-import { ThoughtSheet } from "./ui/ThoughtSheet";
 import { applyCommand, type SlashCommand } from "./slashCommands";
-import { CircleButton } from "./ui/controls";
-import { DotGlyph } from "./ui/stage/DotGlyph";
 import { haptics } from "./ui/haptics";
-import { Sidebar } from "./ui/Sidebar";
-import { ConnectionSheet } from "./ui/ConnectionSheet";
-import { ContextDetailsSheet } from "./ui/ContextDetailsSheet";
 import { projectsForProvider, projectSourceKey } from "./projects";
-import { greetingFor, hashSeed } from "./greeting";
-import { sounds } from "./ui/sounds";
-import { AgentCarousel } from "./ui/AgentCarousel";
-import { orderProvidersByRecency } from "./providerRecency";
 import { AgentColorProvider } from "./ui/stage/agentColor";
 import { usePalette } from "./ui/appearance";
 import { pewInk } from "./pew/palette";
-import { showsStop } from "./composerState";
-import { ConfigPicker, summarise, valueName } from "./ui/ConfigPicker";
+import { summarise, valueName } from "./ui/ConfigPicker";
 import { useReducedMotion } from "./ui/useReducedMotion";
 import { useKeyboardLift, useTypingState } from "./ui/useKeyboardLift";
 import { useDrawer } from "./ui/useDrawer";
 import { useAgentFeedback } from "./ui/useAgentFeedback";
 import { useGoalControls } from "./useGoalControls";
-import { useDevKeyboardLoop, useDevOpenSession, useDevSheetCycle } from "./devHarness";
-import { CanvasCover } from "./ui/CanvasCover";
+import { useDevOpenSession, useDevSheetCycle } from "./devHarness";
+import { useLiveDaemon } from "./useLiveDaemon";
+import { PaneSheets } from "./ui/PaneSheets";
+import { PaneDock } from "./ui/PaneDock";
+import { DrawerLayer } from "./ui/DrawerLayer";
+import { useHomeState } from "./useHomeState";
+import { useSendFlow } from "./useSendFlow";
+import { useSheetState } from "./useSheetState";
+import { PaneBody } from "./ui/PaneBody";
 import type { Pairing } from "./pairing";
 import { ScreenTopBar } from "./ui/ScreenTopBar";
-import { HomeView } from "./ui/HomeView";
-import { GoalSheets } from "./ui/GoalSheets";
 import type { ComposerAnchor, ComposerSelector } from "./ui/Composer";
 
 /** Longest Pew's "Reopening" waits for the full transcript before showing what it has. */
 const RESTORE_HOLD_MS = 2500;
 const NO_TURNS: never[] = [];
-/** Pew's smile on home before the agent switcher opens and carries it on. */
-const PEW_HANDOFF_MS = 320;
-
-/** For a prop that needs a function where there is nothing to do. */
-const NOOP = () => {};
 
 export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => void }) {
   const palette = usePalette();
   const styles = makeAppStyles(palette);
-  const { choice, setChoice, pushExpected, announceTurn } = useTurnBanners();
-
-  // The relay identifies devices by this, and it must match the id baked into
-  // the stored pairing URL or the two look like different clients.
-  // Filled in once `useVoiceCall` exists below; the daemon hook needs it first.
-  const ringRef = useRef<(call: NonNullable<ReturnType<typeof parseIncoming>>) => void>(() => {});
-  const daemon = useDaemon(pairing.url, pairing.deviceId, pairing.key, {
-    onTurnFinished: announceTurn,
-    lastKnown: LAST_KNOWN_STORE,
-    // Supplied from here because obtaining it calls into the Expo SDK, which
-    // `useDaemon` deliberately stays clear of. What it buys: the daemon can
-    // announce a finished turn even after iOS has suspended this app and taken
-    // its socket with it — previously that banner waited for the app to be
-    // reopened, which is minutes too late to be worth anything.
-    pushAddress,
-    onPushRegistered: (registered) => {
-      pushExpected.current = registered;
-    },
-    // Live voice: where to send VoIP pushes, and what to do when the daemon rings.
-    voipAddress,
-    onVoiceIncoming: (message) => {
-      const call = parseIncoming(message);
-      if (call) ringRef.current(call);
-    },
-  });
-
-  // Live voice. Tools read the latest state through a ref, because the model
-  // calls them long after this render.
-  const daemonRef = useRef(daemon);
-  daemonRef.current = daemon;
-  const voice = useVoiceCall({
-    online: daemon.status === "online",
-    requestVoiceToken: daemon.requestVoiceToken,
-    openSession: (id) => {
-      const session = daemonRef.current.sessions.find((s) => s.id === id);
-      if (session) daemonRef.current.openSession(session.id);
-    },
-    saveTranscript: (sessionId, transcript) => {
-      daemonRef.current.saveCallTranscript(sessionId, transcript);
-    },
-    describe: (sessionId) => {
-      const session = sessionId ? daemonRef.current.sessions.find((s) => s.id === sessionId) : undefined;
-      return { sessionId, title: session?.title, folder: session?.folder };
-    },
-    tools: {
-      sessions: () => daemonRef.current.sessions,
-      isLive: (id) => daemonRef.current.isLiveSession(id),
-      providerName: (id) => daemonRef.current.providers.find((p) => p.id === id)?.name,
-      prompt: (id, text) => daemonRef.current.prompt(text, id),
-      answer: (id, requestId, optionId) => daemonRef.current.answerSession(id, requestId, optionId),
-      cancel: (id) => daemonRef.current.cancelSession(id),
-      // GG Coder: open questions and goals, from the same state the cards use.
-      asks: (id) => daemonRef.current.gg.asks[id] ?? [],
-      answerAsk: (id, requestId, result) => {
-        if (daemonRef.current.status !== "online") return false;
-        daemonRef.current.answerAsk(id, requestId, result);
-        return true;
-      },
-      goals: () => (daemonRef.current.hasGgCoder ? daemonRef.current.gg.goals : []),
-      goalWorkers: (id) => daemonRef.current.gg.goalStates[id]?.workers,
-      goalAction: (goalId, action) => daemonRef.current.goalAction(goalId, action) !== undefined,
-    },
-  });
-  ringRef.current = voice.ring;
-
-  const [drawerProjection, setDrawerProjection] = useState(() => ({
-    source: daemon.sessions, rows: projectDrawerRows([], daemon.sessions),
-  }));
-  if (drawerProjection.source !== daemon.sessions) {
-    setDrawerProjection({ source: daemon.sessions, rows: projectDrawerRows(drawerProjection.rows, daemon.sessions) });
-  }
-
-  // Retry the socket the moment the app is back, rather than waiting out a
-  // backoff that was scheduled while nobody was holding the phone.
-  //
-  // Subscribed here rather than inside `useDaemon` because that module is
-  // reached by the daemon's own tests, and a `react-native` import there pulls
-  // RN's global types into the daemon's TypeScript program — where they redefine
-  // `setTimeout` and break every `.unref()` in it. `resumeNow` exists to keep
-  // that boundary while still letting this side drive the reconnect.
-  //
-  // A second listener rather than a branch in the `foreground` one above,
-  // because that one is declared before `useDaemon` runs and so has no
-  // `resumeNow` to call. Reordering the two to share a subscription would put
-  // the socket's setup above the ref that decides whether a finished turn needs
-  // a banner, which is the more delicate of the two orderings.
-  const resumeDaemon = daemon.resumeNow;
-  const setDaemonForeground = daemon.setForeground;
-  useEffect(() => {
-    setDaemonForeground(AppState.currentState === "active");
-    const subscription = AppState.addEventListener("change", (next) => {
-      setDaemonForeground(next === "active");
-      if (next === "active") resumeDaemon();
-    });
-    return () => subscription.remove();
-  }, [resumeDaemon, setDaemonForeground]);
+  const { daemon, voice, choice, setChoice, drawerRows } = useLiveDaemon(pairing);
 
   // The rest of the hook's actions, pulled out for the same reason as
   // `resumeDaemon` above: `daemon` is a fresh object every render (it spreads
@@ -191,12 +68,8 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // identity that changes on every streamed chunk — which would rebuild the
   // memoised dock and transcript cells for each token that arrives.
   const {
-    answer: answerDaemon,
-    leave: leaveDaemon,
-    openSession: openDaemonSession,
-    prompt: promptDaemon,
-    selectProject: selectDaemonProject,
-    start: startDaemon,
+    answer: answerDaemon, leave: leaveDaemon, openSession: openDaemonSession, prompt: promptDaemon,
+    selectProject: selectDaemonProject, start: startDaemon,
   } = daemon;
 
   // Tell the notification layer which conversation is open, so a push that
@@ -211,44 +84,16 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // attach, connection, context, model, commands, newchat, thought, carousel,
   // checklist, goalsettings.
   const devSheet = __DEV__ ? process.env.EXPO_PUBLIC_DEV_SHEET : undefined;
+  const attachState = useAttachments(devSheet);
   const {
-    attachments,
-    setAttachments,
-    attachmentsRef,
-    attachOpen,
-    setAttachOpen,
-    openAttach,
-    closeAttach,
-    removeAttachment,
-    pickAttachment,
-  } = useAttachments(devSheet);
-  // `EXPO_PUBLIC_DEV_OPEN_DRAWER=1` (development only) starts with the drawer
-  // open, so a simulator check can see it without a tap.
-  const [menuOpen, setMenuOpen] = useState(() => __DEV__ && process.env.EXPO_PUBLIC_DEV_OPEN_DRAWER === "1");
-  const [connectionOpen, setConnectionOpen] = useState(() => devSheet === "connection");
-  const [contextOpen, setContextOpen] = useState(() => devSheet === "context");
-  const openContext = useCallback(() => { Keyboard.dismiss(); setContextOpen(true); }, []);
-  const closeContext = useCallback(() => setContextOpen(false), []);
-  const closeMenu = useCallback(() => setMenuOpen(false), []);
-  const openConnection = useCallback(() => {
-    Keyboard.dismiss();
-    setMenuOpen(false);
-    setConnectionOpen(true);
-  }, []);
-  const closeConnection = useCallback(() => setConnectionOpen(false), []);
-  // Which pill's menu is open, and where that pill sits, so the menu opens
-  // under it instead of always at the gutter.
-  const [picker, setPicker] = useState<"model" | "mode" | null>(() => (devSheet === "model" ? "model" : null));
-  const [commandsOpen, setCommandsOpen] = useState(() => devSheet === "commands");
-  const [newChatOpen, setNewChatOpen] = useState(() => devSheet === "newchat");
-  // The reasoning currently being read, if any. Held here rather than per turn
-  // so the sheet lives outside the recycling list — a cell scrolled off screen
-  // must not take the sheet down with it.
-  const [thought, setThought] = useState<string | null>(() =>
-    devSheet === "thought"
-      ? "The chunk is there on reopen, so the daemon has it. The phone drops it.\n\nReplay and live stream overlap at the cursor. If the cursor moves first, the event at the cursor looks like a duplicate."
-      : null,
-  );
+    attachments, setAttachments, attachmentsRef, setAttachOpen, openAttach, removeAttachment,
+  } = attachState;
+  const sheetState = useSheetState(devSheet);
+  const {
+    menuOpen, setMenuOpen, setConnectionOpen, setContextOpen, openContext, closeMenu,
+    openConnection, setPicker, setCommandsOpen, setNewChatOpen, setThought, openComposerPicker,
+    openCommands, openThought, openGoalsDrawer,
+  } = sheetState;
   // The draft lives inside the dock, not here.
   //
   // Holding it at the root meant every keystroke re-rendered the entire app,
@@ -295,11 +140,6 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   const [atBottom, setAtBottom] = useState(true);
   const jumpOpacity = useRef(new Animated.Value(0)).current;
 
-  const [pickerAnchor, setPickerAnchor] = useState<ComposerAnchor>();
-  const openComposerPicker = useCallback((kind: "model" | "mode", anchor: ComposerAnchor) => {
-    setPickerAnchor(anchor);
-    setPicker(kind);
-  }, []);
   const reduceMotion = useReducedMotion();
 
   // The agent on screen. Before an explicit choice this is the one used last on
@@ -308,17 +148,6 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // A named id that no longer exists — an agent uninstalled since it was
   // remembered — must not leave the composer pointing at nothing, so the first
   // available agent still backs it up.
-  // Why the composer has nothing to talk to.
-  //
-  // "No agents available" was the fallback for every reason `active` was unset,
-  // including the ordinary gap between connecting and the provider list landing
-  // — so a working setup flashed what reads as a hard failure. And when it was
-  // the true cause, it still named neither the reason nor the fix: the agents
-  // are chosen in `pew2 setup`, and nothing on screen said so.
-  const emptyReason = (providerCount: number): string =>
-    providerCount === 0
-      ? "Getting the list of agents..."
-      : "No agents are turned on. Run pew2 setup on your computer to choose some.";
 
   const active: Provider | undefined =
     daemon.providers.find((p) => p.id === daemon.effectiveProviderId) ??
@@ -410,75 +239,18 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   const running = currentTool(daemon.activity) !== undefined;
   const working = daemon.busy && !daemon.loadingSession && (running || !answering);
 
-  // Counts arrivals at the empty state, which is the only screen the greeting
-  // appears on.
-  //
-  // `threadKey` is not enough on its own: it stays `"new"` for every new chat,
-  // so seeding on it alone would show one fixed line per agent forever — a
-  // rotation that never rotates on precisely the path that shows it. Bumped on
-  // arrival rather than derived from a clock so the words are still stable
-  // while the state is on screen, which is what stops them changing under a
-  // reader on every keystroke in the composer.
-  const [greetingRound, setGreetingRound] = useState(0);
-  useEffect(() => {
-    if (!inThread) setGreetingRound((round) => round + 1);
-  }, [inThread, threadKey]);
-
-  // Home's agent carousel (tap Pew) and its recent-chat cards.
-  const [carouselOpen, setCarouselOpen] = useState(() => devSheet === "carousel");
-  // While you're typing, a tap on Pew is far more likely a stray thumb than a
-  // wish to switch agent: it only puts the keyboard away. Tapped again with
-  // the keyboard down, it opens the carousel.
-  useDevKeyboardLoop(composer);
-
-  // One beat between the tap and the switcher: Pew smiles where you touched
-  // it, then the switcher opens with its Pew still smiling (it hands the smile
-  // over), and that Pew settles back to normal. The same moment continues
-  // across the two screens instead of a smile cut off by a page change.
-  const [pewSmiling, setPewSmiling] = useState(false);
-  const smileTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  useEffect(() => () => clearTimeout(smileTimer.current), []);
-  const openCarousel = useCallback(() => {
-    if (typingRef.current) {
-      Keyboard.dismiss();
-      return;
-    }
-    setPewSmiling(true);
-    clearTimeout(smileTimer.current);
-    smileTimer.current = setTimeout(() => {
-      setCarouselOpen(true);
-      setPewSmiling(false);
-    }, PEW_HANDOFF_MS);
-    // `typingRef` is a ref from `useTypingState`, stable for the component's life.
-  }, [typingRef]);
-  const closeCarousel = useCallback(() => setCarouselOpen(false), []);
-  const carouselAgents = useMemo(
-    () => orderProvidersByRecency(daemon.providers, drawerProjection.rows).filter((p) => p.available !== false),
-    [daemon.providers, drawerProjection.rows],
-  );
-  const homeChats = useMemo(
-    () =>
-      drawerProjection.rows
-        .filter((row) => row.providerId === activeId && (!selectedProjectPath || row.cwd === selectedProjectPath))
-        .slice(0, 6)
-        .map((row) => ({ id: row.id, title: row.title || "Untitled", startedAt: row.startedAt })),
-    [drawerProjection.rows, activeId, selectedProjectPath],
-  );
-  const homeStatus = [
-    daemon.busy ? "Working" : daemon.status === "online" && !daemon.unreachable ? "Ready" : "Offline",
-    daemon.workspace?.folder,
-    daemon.workspace?.repo && (daemon.workspace.uncommitted ?? 0) > 0 ? `${daemon.workspace.uncommitted} changed` : undefined,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-
-  const greeting = useMemo(
-    () =>
-      isGoalsProvider(active?.id)
-        ? "What's the goal?"
-        : greetingFor(active?.name, hashSeed(`${greetingRound}:${active?.id ?? ""}`)),
-    [greetingRound, active?.id, active?.name],
-  );
+  const homeState = useHomeState({
+    daemon,
+    active,
+    inThread,
+    threadKey,
+    devSheet,
+    composer,
+    typingRef,
+    drawerRows,
+    selectedProjectPath,
+  });
+  const { carouselOpen, setCarouselOpen, closeCarousel, carouselAgents } = homeState;
 
   useEffect(() => {
     // Every transcript opens on its newest message, so it starts at the bottom
@@ -539,7 +311,7 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
         openDaemonSession(id);
       });
     },
-    [openDaemonSession],
+    [openDaemonSession, setMenuOpen],
   );
 
   // Deferred until the conversation the banner named is in the list: a banner
@@ -565,113 +337,17 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
     openSession(choice.sessionId);
   }, [choice, daemonSessions, promptDaemon, openSession, setChoice]);
 
-  /**
-   * Dictation writes straight into the draft.
-   *
-   * Both sides go through the dock's handle, which is stable: the draft is not
-   * state here any more, so there is nothing on this component for a
-   * dependency to track and nothing to tear the recogniser's listeners down
-   * mid-sentence.
-   */
-  const dictation = useDictation({
-    draft: useCallback(() => composer.current?.getDraft() ?? "", []),
-    onDraftChange: useCallback((text: string) => composer.current?.setDraft(text), []),
-    onMessage: useCallback((message: string) => {
-      Alert.alert("Dictation", message);
-    }, []),
+  const {
+    dictation, send, retrySend, newGoalOpen, setNewGoalOpen, newGoalPrefill, setNewGoalPrefill,
+  } = useSendFlow({
+    daemon,
+    active,
+    composer,
+    attachmentsRef,
+    setAttachments,
+    promptDaemon,
+    startDaemon,
   });
-  // Same reason as the daemon actions above: the hook's object is new each
-  // render, the function on it is not.
-  const cancelDictation = dictation.cancel;
-  // No sounds while the recogniser listens: a chime would be heard by it.
-  useEffect(() => sounds.setListening(dictation.listening), [dictation.listening]);
-
-  // Handed the text by the dock, which owns it.
-  //
-  // Answers whether the message went. The dock clears the draft on true and
-  // keeps it on false, so a send refused below — no agent available to start a
-  // conversation with — leaves the words in the box instead of destroying a
-  // message that was never delivered.
-  // `EXPO_PUBLIC_DEV_NEW_GOAL=1` (development only) opens the New goal screen
-  // on launch, for a simulator check without a tap.
-  const [newGoalOpen, setNewGoalOpen] = useState(() => __DEV__ && process.env.EXPO_PUBLIC_DEV_NEW_GOAL === "1");
-  const [newGoalPrefill, setNewGoalPrefill] = useState<string>();
-  const send = useCallback(
-    (text: string): boolean => {
-      // A photo on its own is a message; "look at this" is implied by attaching it.
-      if (!text && attachmentsRef.current.length === 0) return false;
-      const staged = attachmentsRef.current;
-
-      if (!daemon.sessionId && !active?.available) return false;
-
-      // GG Goals has no free-standing conversation: a message typed on its
-      // home screen becomes the goal of a new one (the sheet takes the draft).
-      if (!daemon.sessionId && isGoalsProvider(active?.id)) {
-        if (!text) return false;
-        setNewGoalPrefill(text);
-        setNewGoalOpen(true);
-        return true;
-      }
-
-      // Whatever the recogniser still holds is not going into a message that has
-      // already gone, and a live mic outliving the send is what leaves the OS
-      // recording indicator on.
-      cancelDictation();
-
-      // Asked at the moment it earns itself: the user is about to wait on an
-      // agent, which is the only thing this app notifies about. Not awaited — the
-      // prompt must go out whatever the system decides.
-      void ensureNotificationPermission();
-
-      // Offline the message is queued rather than sent, which still counts as
-      // taken: it is on screen, marked as waiting, and goes out on reconnect.
-      // A false here is the rare genuine refusal — the outbox is full — and the
-      // draft and its attachments stay put, because destroying a message that
-      // was never delivered is the one outcome there is no way back from.
-      const taken = daemon.sessionId
-        ? promptDaemon(text, undefined, staged)
-        : // No session yet: start one with the chosen available agent and let
-          // the daemon deliver this prompt as soon as it is ready.
-          startDaemon(active!.id, text, staged);
-      if (!taken) return false;
-      setAttachments([]);
-      return true;
-    },
-    // Attachments are read through their ref, so staging a photo does not
-    // rebuild this and re-render the memoised dock beneath it.
-    // `attachmentsRef` and `setAttachments` come from `useAttachments`: stable.
-    [cancelDictation, daemon.sessionId, promptDaemon, startDaemon, active, attachmentsRef, setAttachments],
-  );
-
-  /**
-   * Sending a failed prompt again, from the transcript.
-   *
-   * The same path as the composer, deliberately: a retry has to start a
-   * conversation when the daemon was restarted under it, and has to queue when
-   * the phone has no signal, exactly as typing it out by hand would.
-   *
-   * What it cannot bring back is the failed message's attachments — they left
-   * the composer when it was sent. It carries whatever is staged now, which is
-   * the same rule the composer follows.
-   *
-   * A refusal has one cause the user can act on: no agent is available to open
-   * a conversation with. That lands the prompt in the composer rather than
-   * nowhere, so the tap is never silent.
-   */
-  const retrySend = useCallback(
-    (text: string) => {
-      if (send(text)) return;
-      composer.current?.setDraft(text);
-      composer.current?.focus();
-    },
-    [send],
-  );
-
-  // A mic left listening across a session switch would put the next sentence
-  // into a conversation the user has already left.
-  useEffect(() => {
-    cancelDictation();
-  }, [daemon.sessionId, cancelDictation]);
 
 
   /**
@@ -698,11 +374,10 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
         leaveDaemon();
       });
     },
-    [activeId, selectDaemonProject, leaveDaemon],
+    [activeId, selectDaemonProject, leaveDaemon, setMenuOpen, setNewChatOpen],
   );
-  useDevOpenSession({ rows: drawerProjection.rows, activeId, openSession, startNewChat, setNewChatOpen });
+  useDevOpenSession({ rows: drawerRows, activeId, openSession, startNewChat, setNewChatOpen });
 
-  const closeNewChat = useCallback(() => setNewChatOpen(false), []);
   // The drawer only ever offers this beside a named project, so it always has
   // a path to hand — no undefined branch to fall back on here.
   const newConversation = startNewChat;
@@ -716,20 +391,8 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
     // this commit because the sheet still holds focus during it, and focusing
     // a field the system is about to blur does nothing.
     requestAnimationFrame(() => composer.current?.focus());
-  }, []);
+  }, [setCommandsOpen]);
 
-  // Stable identities: `ContextBar` is memoized so it does not re-render on
-  // every keystroke of the draft, which a fresh handler each render would undo.
-  const openCommands = useCallback(() => setCommandsOpen(true), []);
-  const closeCommands = useCallback(() => setCommandsOpen(false), []);
-
-  // Stable across renders: the transcript's cells memo on this callback, and a
-  // fresh identity per render would re-render every turn on every chunk.
-  const openThought = useCallback((text: string) => {
-    Keyboard.dismiss();
-    setThought(text);
-  }, []);
-  const closeThought = useCallback(() => setThought(null), []);
 
   const goals = useGoalControls({
     daemon,
@@ -743,29 +406,14 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
     setNewGoalOpen,
   });
   const {
-    gg,
-    refreshGoals,
-    openSessionId,
-    queuedHere,
-    shownTurns,
-    cancelQueued,
-    planHere,
-    stripsHere,
-    openChecklist,
-    ggAgent,
-    autopilotOffered,
-    autopilotOn,
-    autopilotReviewing,
-    toggleAutopilot,
-    openGoal,
-    deleteGoal,
-    openNewGoal,
+    gg, refreshGoals, openSessionId, queuedHere, shownTurns, cancelQueued, planHere, stripsHere,
+    openChecklist, ggAgent, autopilotOffered, autopilotOn, autopilotReviewing, toggleAutopilot,
+    openGoal, deleteGoal, openNewGoal,
   } = goals;
   // Goals are reachable from any agent: the drawer's peek and the home chip.
   // "All" switches the drawer to GG Goals' full list, staying open.
   const selectProvider = daemon.select;
   const showAllGoals = useCallback(() => selectProvider(GOALS_PROVIDER_ID), [selectProvider]);
-  const openGoalsDrawer = useCallback(() => setMenuOpen(true), []);
   // Goals change at the desk too: whenever the drawer opens with them on
   // show, ask again (the last-known list paints meanwhile).
   const hasGgCoder = daemon.hasGgCoder;
@@ -818,7 +466,6 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
     [answerDaemon],
   );
 
-  const closePicker = useCallback(() => setPicker(null), []);
 
   // Images the agent named by path live on the desktop, and the socket is the
   // only way to them. Provided here rather than passed down because pictures
@@ -840,63 +487,28 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
     <View style={[styles.root, { backgroundColor: palette.color.bg }]}>
       <StatusBar style={palette.scheme === "light" ? "dark" : "light"} />
 
-      <GestureDetector gesture={drawerSwipe}>
-      <View style={StyleSheet.absoluteFill} pointerEvents="box-none">
-      <Sidebar
+      <DrawerLayer
+        gesture={drawerSwipe}
         open={menuOpen}
-        providers={daemon.providers}
-        sessions={drawerProjection.rows}
-        activeProviderId={active?.id}
-        activeSessionId={daemon.sessionId}
-        // Selecting an app refilters the history in place. The drawer stays
-        // open so you can pick a conversation from that app straight after —
-        // closing here would make choosing an app cost two trips.
-        onSelectProvider={daemon.select}
-        onOpenSession={openSession}
-        onNewConversation={newConversation}
-        // Which project the history is narrowed to, and where the next
-        // conversation will open.
+        daemon={daemon}
+        rows={drawerRows}
+        activeId={activeId}
+        openSession={openSession}
+        newConversation={newConversation}
         projects={projects}
         selectedProjectPath={selectedProjectPath}
-        onSelectProject={selectProject}
-        historyLoading={daemon.loadingSessions}
+        selectProject={selectProject}
         reduceMotion={reduceMotion}
-        machineLabel={daemon.machineName ?? "Your computer"}
-        machineRemote={pairing.remote}
-        connectionStatus={daemon.status}
-        update={daemon.update}
-        onOpenConnection={openConnection}
-        onClose={closeMenu}
-        goals={
-          isGoalsProvider(activeId) && daemon.hasGgCoder
-            ? {
-                list: gg.goals,
-                loading: gg.goalsLoading,
-                error: gg.goalsError,
-                onRefresh: refreshGoals,
-                onOpen: openGoal,
-                onDelete: deleteGoal,
-                onNew: openNewGoal,
-              }
-            : undefined
-        }
-        goalsPeek={
-          !isGoalsProvider(activeId) && daemon.hasGgCoder
-            ? {
-                list: gg.goals,
-                loading: gg.goalsLoading,
-                error: gg.goalsError,
-                onRefresh: refreshGoals,
-                onOpen: openGoal,
-                onDelete: deleteGoal,
-                onNew: openNewGoal,
-                onAll: showAllGoals,
-              }
-            : undefined
-        }
+        remote={pairing.remote}
+        openConnection={openConnection}
+        closeMenu={closeMenu}
+        gg={gg}
+        refreshGoals={refreshGoals}
+        openGoal={openGoal}
+        deleteGoal={deleteGoal}
+        openNewGoal={openNewGoal}
+        showAllGoals={showAllGoals}
       />
-      </View>
-      </GestureDetector>
 
       {/* The conversation pane. Slides right to reveal the drawer beneath. */}
       <Reanimated.View style={[styles.pane, { backgroundColor: palette.color.bg }, paneSlide]}>
@@ -934,211 +546,82 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
           single transform, so the gap between them never changes and nothing
           re-lays out on the keyboard's clock. */}
       <Reanimated.View style={[styles.body, keyboard.pane]}>
-        {inThread || daemon.restoreTarget ? (
-          // Remounted per conversation so `startRenderingFromBottom` re-arms:
-          // each transcript must open on its own newest message, not on the
-          // scroll offset the previous one happened to be left at.
-          <ChatThread
-            key={threadKey}
-            ref={scroller}
-            turns={holdingRestore ? NO_TURNS : shownTurns}
-            activeStream={daemon.activeStream}
-            restore={launching ? {
-              title: launchTitle,
-              state: "starting",
-              onRetry: NOOP,
-            } : daemon.restoreTarget ? {
-              title: daemon.restoreTarget.title,
-              state: restorePresentation(daemon.restoreTarget, daemon.loadingSession, daemon.restoreError, holdingRestore ? 0 : daemon.turns.length, daemon.status),
-              error: daemon.restoreError,
-              onRetry: () => daemon.openSession(daemon.restoreTarget!.id),
-            } : undefined}
-            threadTop={threadTop}
-            threadBottom={threadBottom}
-            working={working && !daemon.loadingSession && !daemon.restoreError}
-            receipt={daemon.receipt}
-            indicatorTop={insets.top + navHeight}
-            indicatorBottom={dockHeight + stripsHeight}
-            onAtBottomChange={setAtBottom}
-            onOpenThought={openThought}
-            onRetry={retrySend}
-          />
-        ) : !daemon.loadingSession ? (
-          <HomeView
-            daemon={daemon}
-            keyboard={keyboard}
-            active={active}
-            homeWaited={homeWaited}
-            reduceMotion={reduceMotion}
-            homeStatus={homeStatus}
-            openCarousel={openCarousel}
-            pewSmiling={pewSmiling}
-            homeChats={homeChats}
-            openSession={openSession}
-            greeting={greeting}
-            emptyReason={emptyReason}
-            goalsEntry={
-              daemon.hasGgCoder && !isGoalsProvider(active?.id)
-                ? { running: runningGoalCount(gg.goals), onPress: openGoalsDrawer }
-                : undefined
-            }
-          />
-        ) : null}
+        <PaneBody
+          daemon={daemon}
+          home={homeState}
+          inThread={inThread}
+          threadKey={threadKey}
+          scroller={scroller}
+          turns={holdingRestore ? NO_TURNS : shownTurns}
+          holdingRestore={holdingRestore}
+          launching={launching}
+          launchTitle={launchTitle}
+          threadTop={threadTop}
+          threadBottom={threadBottom}
+          working={working}
+          indicatorTop={insets.top + navHeight}
+          indicatorBottom={dockHeight + stripsHeight}
+          setAtBottom={setAtBottom}
+          openThought={openThought}
+          retrySend={retrySend}
+          keyboard={keyboard}
+          active={active}
+          homeWaited={homeWaited}
+          reduceMotion={reduceMotion}
+          openSession={openSession}
+          goals={gg.goals}
+          openGoalsDrawer={openGoalsDrawer}
+        />
 
-        <View style={[styles.dockOverlay, { bottom: 0 }]}>
-          {/* Only ever a way back down: there is no jump-to-top, because the top
-              of a transcript is history and the end is where work happens. */}
-          <Animated.View
-            pointerEvents={atBottom ? "none" : "auto"}
-            style={[styles.jumpToEnd, { opacity: jumpOpacity }]}
-          >
-            <CircleButton
-              label="Scroll to latest message"
-              onPress={() => {
-                // The thread only rides the keyboard from the bottom, and the
-                // scroll that gets there is animated — so claim the state now
-                // rather than waiting for the last frame's scroll event.
-                setAtBottom(true);
-                scroller.current?.scrollToEnd({ animated: !reduceMotion });
-              }}
-              size={theme.size.chip}
-            >
-              <DotGlyph name="down" size={16} />
-            </CircleButton>
-          </Animated.View>
-          {dockHeight > 0 && (
-            <CanvasCover edge="bottom" height={dockHeight + stripsHeight} style={styles.dockCover} />
-          )}
-          {/* The dock keeps the composer even while an approval is pending:
-              the request is its own blocking sheet now, so swapping this out
-              under it would only resize the thread behind a covered surface.
-
-              It owns the draft, so typing re-renders this subtree and not the
-              whole app. That is what leaves the JS thread free for the
-              composer's own growth animation while a line wraps. */}
-          <View
-            onLayout={(e) => {
-              const height = Math.round(e.nativeEvent.layout.height);
-              setStripsHeight((prev) => (prev === height ? prev : height));
-            }}
-          >
-            {/* GG's Checklist / Plan chips ride the composer's context row now. */}
-            <QueuedStrip messages={queuedHere} onCancel={cancelQueued} />
-          </View>
-          <ComposerDock
-            ref={composer}
-            style={[
-              styles.dock,
-              // Constant. The spacer below the body carries the keyboard, and it
-              // already gives this clearance back, so the composer keeps the
-              // same gap above either boundary without re-laying out.
-              { paddingBottom: insets.bottom + theme.space(2) },
-            ]}
-            // Settled heights only. The dock reports once its growth animation
-            // has stopped, not on every frame of it — measured at roughly one
-            // layout pass per two pixels, which turned a single wrapped line
-            // into about ten re-renders of this whole component, each one
-            // rebuilding the thread's spacers and re-running its follow-scroll
-            // on the exact frames the composer was trying to animate.
-            onHeightSettled={(height) => {
-              // Recorded against the state it was measured in, and only when it
-              // actually changed — the keyboard's own animation causes layout
-              // passes that have nothing to do with the draft.
-              setDockHeights((prev) => recordDockHeight(prev, typing, height));
-            }}
-            typing={typing}
-            workspace={isGoalsProvider(active?.id) && !openSessionId ? undefined : daemon.workspace}
-            usage={daemon.usage}
-            showCommands={daemon.commands.length > 0}
-            onCommands={openCommands}
-            onProjectDetails={openContext}
-            onChecklist={stripsHere.checklist ? openChecklist : undefined}
-            planMode={stripsHere.plan && planHere?.planMode === true}
-            selectors={composerSelectors}
-            onSend={send}
-            busy={showsStop(daemon)}
-            onStop={daemon.cancel}
-            // Never locked by the network. A dead socket used to disable the
-            // whole composer — no keyboard, no typing, nothing — which is the
-            // one moment a phone is most likely to be in a tunnel and the user
-            // most wants to get a thought down. Offline sends are queued and
-            // delivered on reconnect (see `outbox.ts`), so the only thing that
-            // still locks it is a refusal retrying cannot fix: a rotated key or
-            // a version mismatch, where nothing typed here could ever go.
-            editable={!daemon.fatal}
-            placeholder={
-              dictation.listening
-                ? "Listening..."
-                : daemon.status !== "online"
-                  ? "Offline. Sends when you reconnect"
-                  : !active
-                    ? "Waiting for an agent..."
-                    : isGoalsProvider(active.id)
-                      ? openSessionId
-                        ? "Message GG Goals..."
-                        : "Describe the goal..."
-                      : "Build anything..."
-            }
-            attachments={attachments}
-            onAttach={openAttach}
-            onRemoveAttachment={removeAttachment}
-            dictation={dictation}
-          />
-        </View>
+        <PaneDock
+          styles={styles}
+          daemon={daemon}
+          composer={composer}
+          scroller={scroller}
+          atBottom={atBottom}
+          setAtBottom={setAtBottom}
+          jumpOpacity={jumpOpacity}
+          reduceMotion={reduceMotion}
+          dockHeight={dockHeight}
+          stripsHeight={stripsHeight}
+          setStripsHeight={setStripsHeight}
+          setDockHeights={setDockHeights}
+          typing={typing}
+          bottomInset={insets.bottom}
+          queuedHere={queuedHere}
+          cancelQueued={cancelQueued}
+          active={active}
+          openSessionId={openSessionId}
+          openCommands={openCommands}
+          openContext={openContext}
+          openChecklist={stripsHere.checklist ? openChecklist : undefined}
+          planMode={stripsHere.plan && planHere?.planMode === true}
+          selectors={composerSelectors}
+          send={send}
+          attachments={attachments}
+          openAttach={openAttach}
+          removeAttachment={removeAttachment}
+          dictation={dictation}
+        />
       </Reanimated.View>
 
       {/* Outside the lifted pane: a sheet belongs to the screen's bottom edge,
           not to the composer, so it must not ride up with the keyboard. */}
-      <ContextDetailsSheet visible={contextOpen} workspace={daemon.workspace} usage={daemon.usage} inConversation={daemon.sessionId !== undefined} onClose={closeContext} />
-      <ConnectionSheet visible={connectionOpen} machineLabel={daemon.machineName ?? "Your computer"} machineRemote={pairing.remote} status={daemon.status} update={daemon.update} onClose={closeConnection} onUnpair={onUnpair} />
-      <CommandSheet
-        visible={commandsOpen}
-        commands={daemon.commands}
-        onSelect={pickCommand}
-        onClose={closeCommands}
-      />
-
-      <NewChatSheet
-        visible={newChatOpen}
-        currentFolder={daemon.workspace?.folder}
-        currentCwd={daemon.workspace?.cwd}
-        projects={projects}
-        onStart={startNewChat}
-        onClose={closeNewChat}
-        browse={daemon.browse}
-        onBrowse={daemon.browseWorkspaces}
-        onCreate={daemon.canCreateWorkspace ? daemon.createWorkspace : undefined}
-        createState={daemon.createProject}
-        onCreateReset={daemon.clearCreateWorkspace}
-      />
-
-      <AttachmentSheet visible={attachOpen} onSelect={pickAttachment} onClose={closeAttach} />
-
-      <ThoughtSheet visible={thought !== null} text={thought ?? ""} onClose={closeThought} />
-      {carouselOpen && carouselAgents.length > 0 && (
-        <AgentCarousel agents={carouselAgents} currentId={activeId} onSelect={daemon.select} onClose={closeCarousel} arriveSmiling />
-      )}
-
-      {/* One picker, pointed at whichever pill opened it. The mode selector is
-          excluded from the model menu so each pill owns exactly one list. */}
-      <ConfigPicker
-        visible={picker !== null}
-        onClose={closePicker}
-        anchorX={pickerAnchor?.x}
-        anchorY={pickerAnchor?.y}
-        options={
-          picker === "mode"
-            ? mode
-              ? [mode]
-              : []
-            : daemon.configOptions.filter((option) => option.id !== mode?.id)
-        }
-        onSelect={daemon.setConfig}
-      />
-
-      <GoalSheets
+      <PaneSheets
+        sheets={sheetState}
+        attach={attachState}
         daemon={daemon}
         goals={goals}
+        pairing={pairing}
+        onUnpair={onUnpair}
+        pickCommand={pickCommand}
+        projects={projects}
+        startNewChat={startNewChat}
+        carouselOpen={carouselOpen}
+        carouselAgents={carouselAgents}
+        activeId={activeId}
+        closeCarousel={closeCarousel}
+        mode={mode}
         newGoalOpen={newGoalOpen}
         newGoalPrefill={newGoalPrefill}
         answerPermission={answerPermission}
