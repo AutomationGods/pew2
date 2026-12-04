@@ -1,0 +1,569 @@
+{
+ "features": [
+  {
+   "id": "pairing",
+   "name": "Phone Pairing",
+   "area": "Connect",
+   "say": "Scans the QR code the desktop prints so the phone is linked to that machine.",
+   "files": [
+    "packages/app/src/ui/PairingScreen.tsx",
+    "packages/app/src/ui/QrScanner.tsx",
+    "packages/app/src/ui/Handshake.tsx",
+    "packages/app/src/pairing.ts",
+    "packages/app/src/pairingLink.ts",
+    "packages/app/src/verifyPairing.ts"
+   ],
+   "links": [
+    "connection"
+   ]
+  },
+  {
+   "id": "connection",
+   "name": "Live Connection",
+   "area": "Connect",
+   "say": "Keeps the phone talking to the desktop, shows connection status, and queues messages while offline.",
+   "files": [
+    "packages/app/src/useDaemon.ts",
+    "packages/app/src/daemonConnection.ts",
+    "packages/app/src/daemonActions.ts",
+    "packages/app/src/daemonContext.ts",
+    "packages/app/src/daemonFrame.ts",
+    "packages/app/src/daemonReducer.ts",
+    "packages/app/src/daemonState.ts",
+    "packages/app/src/daemonTypes.ts",
+    "packages/app/src/outbox.ts",
+    "packages/app/src/queue.ts",
+    "packages/app/src/ui/ConnectionSheet.tsx",
+    "packages/app/src/ui/StatusPill.tsx",
+    "packages/app/src/statusPill.ts",
+    "packages/app/src/ui/QueuedStrip.tsx"
+   ],
+   "links": [
+    "pairing"
+   ]
+  },
+  {
+   "id": "chat-transcript",
+   "name": "Chat Transcript",
+   "area": "Phone App",
+   "say": "Shows the agent conversation live, streaming replies, thoughts, tool calls, diffs and plans as they happen.",
+   "files": [
+    "packages/app/src/ui/ChatThread.tsx",
+    "packages/app/src/ui/Turn.tsx",
+    "packages/app/src/ui/TurnReceipt.tsx",
+    "packages/app/src/ui/MarkdownText.tsx",
+    "packages/app/src/ui/StreamingMarkdown.tsx",
+    "packages/app/src/ui/ThoughtSheet.tsx",
+    "packages/app/src/ui/ToolCallCard.tsx",
+    "packages/app/src/ui/PlanCard.tsx",
+    "packages/app/src/ui/ActivityLine.tsx",
+    "packages/app/src/ui/ThinkingDial.tsx",
+    "packages/app/src/ui/markdownBlocks.ts",
+    "packages/app/src/ui/markdownCodeStyles.ts",
+    "packages/app/src/ui/markdownIdentity.ts",
+    "packages/app/src/ui/messageCopy.ts",
+    "packages/app/src/ui/copyMenu.ts",
+    "packages/app/src/ui/useSmoothText.ts",
+    "packages/app/src/chunks.ts",
+    "packages/app/src/chunkJoin.ts",
+    "packages/app/src/cursors.ts",
+    "packages/app/src/replayFold.ts",
+    "packages/app/src/toolCalls.ts",
+    "packages/app/src/lineDiff.ts",
+    "packages/app/src/turnReceipts.ts",
+    "packages/app/src/transcriptWindow.ts",
+    "packages/app/src/streamBatch.ts",
+    "packages/app/src/smoothText.ts",
+    "packages/app/src/activity.ts",
+    "packages/app/src/retryPrompt.ts"
+   ],
+   "links": [
+    "composer",
+    "approvals",
+    "images"
+   ]
+  },
+  {
+   "id": "composer",
+   "name": "Message Composer",
+   "area": "Phone App",
+   "say": "Lets the user type, dictate or slash-command a prompt and send it to the agent, even while offline.",
+   "files": [
+    "packages/app/src/ui/Composer.tsx",
+    "packages/app/src/ui/ComposerDock.tsx",
+    "packages/app/src/ui/CommandSheet.tsx",
+    "packages/app/src/ui/CommandToken.tsx",
+    "packages/app/src/ui/composerHeight.ts",
+    "packages/app/src/ui/useDictation.ts",
+    "packages/app/src/ui/speech.ts",
+    "packages/app/src/ui/useKeyboardLift.ts",
+    "packages/app/src/composerState.ts",
+    "packages/app/src/slashCommands.ts",
+    "packages/app/src/transcription.ts",
+    "packages/app/src/dockHeight.ts"
+   ],
+   "links": [
+    "connection",
+    "attachments",
+    "model-picker"
+   ]
+  },
+  {
+   "id": "attachments",
+   "name": "Photo Attachments",
+   "area": "Phone App",
+   "say": "Attaches photos from the camera or library to a prompt.",
+   "files": [
+    "packages/app/src/ui/AttachmentSheet.tsx",
+    "packages/app/src/ui/AttachmentChips.tsx",
+    "packages/app/src/ui/attachmentPicker.ts",
+    "packages/app/src/ui/useAttachments.ts",
+    "packages/app/src/attachments.ts"
+   ],
+   "links": [
+    "composer",
+    "daemon-sessions"
+   ]
+  },
+  {
+   "id": "images",
+   "name": "Desktop Images",
+   "area": "Phone App",
+   "say": "Shows screenshots and images the agent produced, with zoom and save to Photos.",
+   "files": [
+    "packages/app/src/ui/ChatImage.tsx",
+    "packages/app/src/ui/ImageViewer.tsx",
+    "packages/app/src/ui/imageSaver.ts",
+    "packages/app/src/imageCache.ts",
+    "packages/app/src/images.ts",
+    "packages/app/src/saveImage.ts",
+    "packages/app/src/useImageCache.ts"
+   ],
+   "links": [
+    "chat-transcript"
+   ]
+  },
+  {
+   "id": "approvals",
+   "name": "Permission Approvals",
+   "area": "Phone App",
+   "say": "Lets the user approve or deny an agent action and answer its questions from the phone.",
+   "files": [
+    "packages/app/src/ui/ApprovalSheet.tsx",
+    "packages/app/src/ui/AskUserSheet.tsx",
+    "packages/app/src/approvalOptions.ts",
+    "packages/app/src/permissions.ts",
+    "packages/app/src/askUser.ts"
+   ],
+   "links": [
+    "chat-transcript",
+    "notifications"
+   ]
+  },
+  {
+   "id": "model-picker",
+   "name": "Model Picker",
+   "area": "Phone App",
+   "say": "Switches the agent model, thinking level and other options the agent offers.",
+   "files": [
+    "packages/app/src/ui/ConfigPicker.tsx",
+    "packages/app/src/ui/configSlots.ts",
+    "packages/app/src/ui/pickerLayout.ts",
+    "packages/app/src/configTruth.ts"
+   ],
+   "links": [
+    "composer"
+   ]
+  },
+  {
+   "id": "context-usage",
+   "name": "Context Meter",
+   "area": "Phone App",
+   "say": "Shows how full the agent context window is and what is using it.",
+   "files": [
+    "packages/app/src/ui/ContextBar.tsx",
+    "packages/app/src/ui/ContextDetailsSheet.tsx",
+    "packages/app/src/contextUsage.ts",
+    "packages/app/src/contextDetails.ts"
+   ],
+   "links": [
+    "chat-transcript"
+   ]
+  },
+  {
+   "id": "agents",
+   "name": "Agent Switcher",
+   "area": "Phone App",
+   "say": "Picks which desktop agent to talk to from the ones installed on the machine.",
+   "files": [
+    "packages/app/src/ui/AgentCarousel.tsx",
+    "packages/app/src/ui/AgentChip.tsx",
+    "packages/app/src/ui/AgentGlow.tsx",
+    "packages/app/src/ui/StageChip.tsx",
+    "packages/app/src/agentChipColors.ts",
+    "packages/app/src/providerRecency.ts",
+    "packages/app/src/lastProvider.ts",
+    "packages/app/src/providerCache.ts",
+    "packages/app/src/preferences.ts",
+    "packages/app/src/carouselPaging.ts"
+   ],
+   "links": [
+    "daemon-providers",
+    "home"
+   ]
+  },
+  {
+   "id": "history",
+   "name": "Conversation History",
+   "area": "Phone App",
+   "say": "Lists past conversations by project in a side drawer and reopens them.",
+   "files": [
+    "packages/app/src/ui/Sidebar.tsx",
+    "packages/app/src/ui/ProjectMenu.tsx",
+    "packages/app/src/ui/ProjectSelect.tsx",
+    "packages/app/src/ui/ConversationRestore.tsx",
+    "packages/app/src/ui/useDrawer.ts",
+    "packages/app/src/agentHistory.ts",
+    "packages/app/src/historyMetadata.ts",
+    "packages/app/src/sessionHistory.ts",
+    "packages/app/src/projects.ts",
+    "packages/app/src/projectFolder.ts",
+    "packages/app/src/projectPreferences.ts",
+    "packages/app/src/restoreState.ts",
+    "packages/app/src/workspaceLabel.ts",
+    "packages/app/src/lastKnown.ts",
+    "packages/app/src/lastKnownStore.ts"
+   ],
+   "links": [
+    "new-chat",
+    "daemon-projects"
+   ]
+  },
+  {
+   "id": "new-chat",
+   "name": "New Conversation",
+   "area": "Phone App",
+   "say": "Starts a fresh conversation with an agent in a chosen desktop project folder.",
+   "files": [
+    "packages/app/src/ui/NewChatSheet.tsx",
+    "packages/app/src/pendingSession.ts"
+   ],
+   "links": [
+    "history",
+    "daemon-projects"
+   ]
+  },
+  {
+   "id": "home",
+   "name": "Home Screen",
+   "area": "Phone App",
+   "say": "Greets the user with Pew and the agent recent chats when no conversation is open.",
+   "files": [
+    "packages/app/src/ui/HomeView.tsx",
+    "packages/app/src/ui/HomeGreeting.tsx",
+    "packages/app/src/ui/LaunchScreen.tsx",
+    "packages/app/src/ui/LaunchFx.tsx",
+    "packages/app/src/ui/CanvasCover.tsx",
+    "packages/app/src/greeting.ts",
+    "packages/app/src/launchFx.ts",
+    "packages/app/src/thinkFx.ts",
+    "packages/app/src/activityOrb.ts",
+    "packages/app/src/pew/"
+   ],
+   "links": [
+    "agents",
+    "history"
+   ]
+  },
+  {
+   "id": "goals",
+   "name": "GG Goals",
+   "area": "Phone App",
+   "say": "Launches and watches GG Coder goals: a crew of workers chasing a goal, with Ken narrating.",
+   "files": [
+    "packages/app/src/ui/GoalSheets.tsx",
+    "packages/app/src/ui/NewGoalSheet.tsx",
+    "packages/app/src/ui/GoalLaunchPad.tsx",
+    "packages/app/src/ui/GoalSettingsSheet.tsx",
+    "packages/app/src/ui/goalForm.tsx",
+    "packages/app/src/ui/CrewRow.tsx",
+    "packages/app/src/ui/FolderPicker.tsx",
+    "packages/app/src/ui/GgReview.tsx",
+    "packages/app/src/goalsAgent.ts",
+    "packages/app/src/useGoalControls.ts",
+    "packages/app/src/ggState.ts",
+    "packages/app/src/ggReview.ts",
+    "packages/app/src/kenLine.ts"
+   ],
+   "links": [
+    "daemon-goals",
+    "voice"
+   ]
+  },
+  {
+   "id": "voice",
+   "name": "Voice Calls",
+   "area": "Phone App",
+   "say": "Talks to the agent by voice over OpenAI Realtime, with real phone-call ringing, and files the call transcript in the chat.",
+   "files": [
+    "packages/app/src/voice/",
+    "packages/app/src/ui/CallScreen.tsx",
+    "packages/app/src/callNote.ts",
+    "packages/app/plugins/withVoiceCall.js"
+   ],
+   "links": [
+    "daemon-voice",
+    "goals"
+   ]
+  },
+  {
+   "id": "notifications",
+   "name": "Notifications & Feedback",
+   "area": "Phone App",
+   "say": "Alerts the user when an agent finishes or needs approval, with sounds and haptics.",
+   "files": [
+    "packages/app/src/ui/notifier.ts",
+    "packages/app/src/ui/push.ts",
+    "packages/app/src/ui/useTurnBanners.ts",
+    "packages/app/src/ui/sounds.ts",
+    "packages/app/src/ui/haptics.ts",
+    "packages/app/src/ui/useAgentFeedback.ts",
+    "packages/app/src/notificationPolicy.ts",
+    "packages/app/src/hapticsPolicy.ts",
+    "packages/app/src/soundsPolicy.ts"
+   ],
+   "links": [
+    "approvals",
+    "daemon-push"
+   ]
+  },
+  {
+   "id": "appearance",
+   "name": "Appearance",
+   "area": "Phone App",
+   "say": "Light and dark themes with per-agent accent colours and Reduce Motion support.",
+   "files": [
+    "packages/app/src/ui/appearance.tsx",
+    "packages/app/src/ui/stage/",
+    "packages/app/src/ui/motion/",
+    "packages/app/src/ui/useReducedMotion.ts",
+    "packages/app/src/appearancePreference.ts",
+    "packages/app/src/theme.ts",
+    "packages/app/src/palette.ts",
+    "packages/app/src/materialTokens.ts",
+    "packages/app/src/motion.ts"
+   ],
+   "links": [
+    "home"
+   ]
+  },
+  {
+   "id": "daemon-sessions",
+   "name": "Agent Sessions",
+   "area": "Desktop Daemon",
+   "say": "Runs the coding agent on the desktop over ACP and shares one live, replayable conversation with every connected device.",
+   "files": [
+    "packages/daemon/src/index.ts",
+    "packages/daemon/src/handler.ts",
+    "packages/daemon/src/server.ts",
+    "packages/daemon/src/acp/connect.ts",
+    "packages/daemon/src/acp/connect-helpers.ts",
+    "packages/daemon/src/acp/connect-types.ts",
+    "packages/daemon/src/acp/launch.ts",
+    "packages/daemon/src/acp/promptBlocks.ts",
+    "packages/daemon/src/session/",
+    "packages/daemon/src/daemon/connect-session.ts",
+    "packages/daemon/src/daemon/prompt-queue.ts",
+    "packages/daemon/src/daemon/spares.ts",
+    "packages/daemon/src/daemon/state.ts",
+    "packages/daemon/src/daemon/types.ts",
+    "packages/daemon/src/children.ts",
+    "packages/daemon/src/errors.ts",
+    "packages/daemon/src/attachments.ts",
+    "packages/daemon/src/images.ts",
+    "packages/daemon/src/session-prefs.ts",
+    "packages/daemon/src/config-prefs.ts",
+    "packages/daemon/src/commands/"
+   ],
+   "links": [
+    "connection",
+    "chat-transcript",
+    "daemon-providers"
+   ]
+  },
+  {
+   "id": "daemon-projects",
+   "name": "Projects & History",
+   "area": "Desktop Daemon",
+   "say": "Finds the user projects and past agent conversations on the desktop so the phone can list and resume them.",
+   "files": [
+    "packages/daemon/src/projects.ts",
+    "packages/daemon/src/daemon/projects.ts",
+    "packages/daemon/src/known-projects.ts",
+    "packages/daemon/src/workspace.ts",
+    "packages/daemon/src/workspaces.ts",
+    "packages/daemon/src/git.ts",
+    "packages/daemon/src/session-history.ts",
+    "packages/daemon/src/transcript-cache.ts",
+    "packages/daemon/src/acp/claude-history.ts",
+    "packages/daemon/src/acp/ggcoder-history.ts",
+    "packages/daemon/src/acp/history-content.ts",
+    "packages/daemon/src/acp/messageCounts.ts",
+    "packages/protocol/src/workspaceSearch.ts"
+   ],
+   "links": [
+    "history",
+    "new-chat"
+   ]
+  },
+  {
+   "id": "daemon-providers",
+   "name": "Agent Providers",
+   "area": "Desktop Daemon",
+   "say": "Detects which coding agents are installed and lets the user add, enable, verify or sync them.",
+   "files": [
+    "providers/",
+    "packages/daemon/src/providers/",
+    "packages/daemon/src/daemon/probing.ts",
+    "packages/daemon/src/probe-cache.ts",
+    "packages/daemon/src/cli/registry-sync.ts",
+    "packages/daemon/src/cli/registry-view.ts",
+    "packages/daemon/src/cli/pick-agents.ts",
+    "packages/daemon/src/cli/picker.ts",
+    "packages/protocol/src/manifest.ts",
+    "schemas/"
+   ],
+   "links": [
+    "agents",
+    "daemon-sessions"
+   ]
+  },
+  {
+   "id": "daemon-goals",
+   "name": "Goals Bridge",
+   "area": "Desktop Daemon",
+   "say": "Connects the phone to GG Coder goals, review and Autopilot, including goals open in the desktop app.",
+   "files": [
+    "packages/daemon/src/daemon/gg.ts",
+    "packages/daemon/src/goalFiles.ts",
+    "packages/daemon/src/goals-cache.ts",
+    "packages/daemon/src/goal-name.ts",
+    "packages/daemon/src/acp/desktopLive.ts",
+    "packages/daemon/src/acp/sharedDesktop.ts"
+   ],
+   "links": [
+    "goals"
+   ]
+  },
+  {
+   "id": "daemon-voice",
+   "name": "Voice Sign-in",
+   "area": "Desktop Daemon",
+   "say": "Signs in to OpenAI with ChatGPT or a key, mints voice-call secrets for the phone and rings it via CallKit.",
+   "files": [
+    "packages/daemon/src/voice.ts",
+    "packages/daemon/src/voice-calls.ts",
+    "packages/daemon/src/voip.ts",
+    "packages/daemon/src/openai-auth.ts",
+    "packages/daemon/src/cli/voice.ts"
+   ],
+   "links": [
+    "voice"
+   ]
+  },
+  {
+   "id": "daemon-push",
+   "name": "Remote Push",
+   "area": "Desktop Daemon",
+   "say": "Sends push notifications to the phone when a turn finishes or an approval is waiting.",
+   "files": [
+    "packages/daemon/src/push.ts"
+   ],
+   "links": [
+    "notifications"
+   ]
+  },
+  {
+   "id": "setup-cli",
+   "name": "Setup & Doctor",
+   "area": "Desktop Daemon",
+   "say": "The pew2 command line: installs the background service, pairs a phone and diagnoses problems.",
+   "files": [
+    "packages/daemon/src/cli/index.ts",
+    "packages/daemon/src/cli/setup.ts",
+    "packages/daemon/src/cli/setup-view.ts",
+    "packages/daemon/src/cli/doctor.ts",
+    "packages/daemon/src/cli/doctor-view.ts",
+    "packages/daemon/src/cli/pair.ts",
+    "packages/daemon/src/cli/pair-view.ts",
+    "packages/daemon/src/cli/help-view.ts",
+    "packages/daemon/src/cli/service.ts",
+    "packages/daemon/src/cli/service-shared.ts",
+    "packages/daemon/src/cli/service-systemd.ts",
+    "packages/daemon/src/cli/service-schtasks.ts",
+    "packages/daemon/src/cli/ui.ts",
+    "packages/daemon/src/cli/rail.ts",
+    "packages/daemon/src/pairing.ts",
+    "packages/daemon/src/pairing-watch.ts",
+    "packages/daemon/src/device-claim.ts",
+    "packages/daemon/src/logs.ts",
+    "install.sh",
+    "install.ps1"
+   ],
+   "links": [
+    "pairing",
+    "self-update"
+   ]
+  },
+  {
+   "id": "self-update",
+   "name": "Self Update",
+   "area": "Desktop Daemon",
+   "say": "Keeps the installed pew2 daemon on the latest release automatically, with an off switch.",
+   "files": [
+    "packages/daemon/src/update/"
+   ],
+   "links": [
+    "setup-cli"
+   ]
+  },
+  {
+   "id": "relay",
+   "name": "Secure Relay",
+   "area": "Relay",
+   "say": "Routes end-to-end encrypted frames between phone and desktop over the internet without reading or storing them.",
+   "files": [
+    "packages/relay/src/index.ts",
+    "packages/relay/src/admission.ts",
+    "packages/daemon/src/relay-client.ts",
+    "packages/protocol/src/crypto.ts",
+    "packages/protocol/src/channel.ts",
+    "packages/protocol/src/wire.ts",
+    "packages/protocol/src/record.ts",
+    "packages/protocol/src/notice.ts"
+   ],
+   "links": [
+    "connection",
+    "pairing"
+   ]
+  }
+ ],
+ "hubs": [
+  "packages/app/App.tsx",
+  "packages/app/src/Pew2Screen.tsx",
+  "packages/app/src/useDaemon.ts",
+  "packages/daemon/src/handler.ts"
+ ],
+ "ignore": [
+  "packages/app/ios/",
+  "packages/app/android/",
+  "ios/",
+  "library/",
+  ".gg/",
+  ".wrangler/",
+  ".expo/",
+  "packages/app/store-assets/",
+  "packages/app/assets/",
+  "packages/daemon/src/testing/"
+ ]
+}
