@@ -20,15 +20,7 @@ import { readChunk } from "./chunks";
 
 /** ACP tool kinds. `other` is the documented default. */
 export type ToolKind =
-  | "read"
-  | "edit"
-  | "delete"
-  | "move"
-  | "search"
-  | "execute"
-  | "think"
-  | "fetch"
-  | "other";
+  "read" | "edit" | "delete" | "move" | "search" | "execute" | "think" | "fetch" | "other";
 
 export type ToolStatus = "pending" | "in_progress" | "completed" | "failed";
 
@@ -77,9 +69,7 @@ const KINDS = new Set<ToolKind>([
 const STATUSES = new Set<ToolStatus>(["pending", "in_progress", "completed", "failed"]);
 
 function readKind(value: unknown): ToolKind {
-  return typeof value === "string" && KINDS.has(value as ToolKind)
-    ? (value as ToolKind)
-    : "other";
+  return typeof value === "string" && KINDS.has(value as ToolKind) ? (value as ToolKind) : "other";
 }
 
 function readStatus(value: unknown): ToolStatus | undefined {
@@ -118,25 +108,7 @@ export function isTimingTurn(state: Activity): boolean {
  */
 export function foldActivity(state: Activity, payload: unknown, now: number): Activity {
   const update = asRecord(asRecord(payload)?.update);
-  const kind = update?.sessionUpdate;
-  if (!update || (kind !== "tool_call" && kind !== "tool_call_update")) {
-    // Read through `readChunk` rather than sniffing the payload, so "the agent
-    // is talking" means exactly what the transcript decided to render — a
-    // replayed summary marker is filtered there and must not count here either.
-    // Thinking deliberately does not count: it collapses to one static row, so
-    // treating it as speech would hide the tool line for the whole reasoning
-    // phase, which on a remote agent is minutes with nothing moving.
-    const chunk = readChunk(payload);
-    const speaking =
-      chunk?.role === "agent" && (chunk.text.trim().length > 0 || !!chunk.images?.length);
-
-    // Only a tool call takes it back down, so an event that is neither speech
-    // nor a tool leaves the flag — and the object — exactly as it was.
-    const next = speaking || state.speaking;
-    const tokens = readTokens(payload);
-    if (next === state.speaking && (tokens === undefined || tokens === state.tokens)) return state;
-    return { ...state, speaking: next, tokens: tokens ?? state.tokens };
-  }
+  if (!isToolUpdate(update)) return foldSpeech(state, payload);
 
   const id = typeof update.toolCallId === "string" ? update.toolCallId : undefined;
   if (!id) return state;
@@ -145,48 +117,87 @@ export function foldActivity(state: Activity, payload: unknown, now: number): Ac
   // too rather than assuming `beginActivity` already ran.
   const startedAt = state.startedAt ?? now;
   const at = state.tools.findIndex((tool) => tool.id === id);
+  return at < 0 ? addTool(state, update, id, startedAt) : reviseTool(state, update, at, startedAt);
+}
 
-  if (at < 0) {
-    // Only `tool_call` carries a title; an update for a tool this client never
-    // saw (a reconnect mid-turn) still counts as work, so it is kept with
-    // whatever it has rather than dropped.
-    const tool: ToolRun = {
-      id,
-      title: typeof update.title === "string" ? update.title.trim() : "",
-      kind: readKind(update.kind),
-      status: readStatus(update.status) ?? "pending",
-    };
-    // A new tool is new work, so the agent is no longer merely talking: the
-    // line comes back, naming this one.
-    return { ...state, startedAt, speaking: false, tools: [...state.tools, tool] };
-  }
+type UpdateRecord = Record<string, unknown>;
 
+function isToolUpdate(update: UpdateRecord | undefined): update is UpdateRecord {
+  const kind = update?.sessionUpdate;
+  return kind === "tool_call" || kind === "tool_call_update";
+}
+
+function isAgentSpeech(payload: unknown): boolean {
+  // Read through `readChunk` rather than sniffing the payload, so "the agent
+  // is talking" means exactly what the transcript decided to render — a
+  // replayed summary marker is filtered there and must not count here either.
+  // Thinking deliberately does not count: it collapses to one static row, so
+  // treating it as speech would hide the tool line for the whole reasoning
+  // phase, which on a remote agent is minutes with nothing moving.
+  const chunk = readChunk(payload);
+  if (chunk?.role !== "agent") return false;
+  return chunk.text.trim().length > 0 || !!chunk.images?.length;
+}
+
+function foldSpeech(state: Activity, payload: unknown): Activity {
+  // Only a tool call takes it back down, so an event that is neither speech
+  // nor a tool leaves the flag — and the object — exactly as it was.
+  const speaking = state.speaking || isAgentSpeech(payload);
+  const tokens = readTokens(payload) ?? state.tokens;
+  if (speaking === state.speaking && tokens === state.tokens) return state;
+  return { ...state, speaking, tokens };
+}
+
+function addTool(state: Activity, update: UpdateRecord, id: string, startedAt: number): Activity {
+  // Only `tool_call` carries a title; an update for a tool this client never
+  // saw (a reconnect mid-turn) still counts as work, so it is kept with
+  // whatever it has rather than dropped.
+  const tool: ToolRun = {
+    id,
+    title: typeof update.title === "string" ? update.title.trim() : "",
+    kind: readKind(update.kind),
+    status: readStatus(update.status) ?? "pending",
+  };
+  // A new tool is new work, so the agent is no longer merely talking: the
+  // line comes back, naming this one.
+  return { ...state, startedAt, speaking: false, tools: [...state.tools, tool] };
+}
+
+function mergeTool(previous: ToolRun, update: UpdateRecord): ToolRun {
   // "All fields except toolCallId are optional in updates" — so an absent field
   // means unchanged, never cleared.
-  const previous = state.tools[at]!;
-  const next: ToolRun = {
+  const title = typeof update.title === "string" ? update.title.trim() : "";
+  return {
     ...previous,
-    title:
-      typeof update.title === "string" && update.title.trim()
-        ? update.title.trim()
-        : previous.title,
+    title: title || previous.title,
     kind: update.kind === undefined ? previous.kind : readKind(update.kind),
     status: readStatus(update.status) ?? previous.status,
   };
-  if (
-    next.title === previous.title &&
-    next.kind === previous.kind &&
-    next.status === previous.status
-  ) {
-    return state;
-  }
+}
+
+function sameTool(a: ToolRun, b: ToolRun): boolean {
+  return a.title === b.title && a.kind === b.kind && a.status === b.status;
+}
+
+function isRunning(tool: ToolRun): boolean {
+  return tool.status === "pending" || tool.status === "in_progress";
+}
+
+function reviseTool(
+  state: Activity,
+  update: UpdateRecord,
+  at: number,
+  startedAt: number,
+): Activity {
+  const previous = state.tools[at]!;
+  const next = mergeTool(previous, update);
+  if (sameTool(next, previous)) return state;
 
   const tools = [...state.tools];
   tools[at] = next;
   // A tool going back to running is work resuming; one merely reporting that it
   // finished is not, and must not yank the line back over a streaming answer.
-  const running = next.status === "pending" || next.status === "in_progress";
-  return { ...state, startedAt, speaking: running ? false : state.speaking, tools };
+  return { ...state, startedAt, speaking: isRunning(next) ? false : state.speaking, tools };
 }
 
 /**

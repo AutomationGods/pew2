@@ -225,3 +225,39 @@ test("a replay frame keeps a turn this device is timing, and settles every other
   expect(isTimingTurn(IDLE_ACTIVITY)).toBe(false);
   expect(summariseActivity(IDLE_ACTIVITY, 5_000)).toBeUndefined();
 });
+
+describe("foldActivity edge paths", () => {
+  test("a tool event without an id changes nothing", () => {
+    const state = fold([call("a")]);
+    expect(foldActivity(state, { update: { sessionUpdate: "tool_call" } }, 2000)).toBe(state);
+  });
+
+  test("a blank title in an update keeps the old one, and a new title replaces it", () => {
+    const state = fold([call("a"), update("a", { title: "   " })]);
+    expect(state.tools[0]!.title).toBe("Tool a");
+    expect(fold([call("a"), update("a", { title: " Renamed " })]).tools[0]!.title).toBe("Renamed");
+  });
+
+  test("an explicit kind in an update is read, absent kind is kept", () => {
+    const state = fold([call("a", { kind: "read" }), update("a", { kind: "edit" })]);
+    expect(state.tools[0]!.kind).toBe("edit");
+  });
+
+  test("a tool returning to running brings the line back over speech", () => {
+    const state = fold([
+      call("a", { status: "completed" }),
+      says("hello"),
+      update("a", { status: "in_progress" }),
+    ]);
+    expect(state.speaking).toBe(false);
+  });
+
+  test("speech sets the flag; a repeated token figure returns the same object", () => {
+    const spoken = fold([says("hi")]);
+    expect(spoken.speaking).toBe(true);
+    expect(foldActivity(spoken, says("more"), 0)).toBe(spoken);
+    const counted = foldActivity(IDLE_ACTIVITY, { _meta: { tokens: 42 } }, 0);
+    expect(foldActivity(counted, { _meta: { tokens: 42 } }, 0)).toBe(counted);
+    expect(foldActivity(IDLE_ACTIVITY, says("   "), 0)).toBe(IDLE_ACTIVITY);
+  });
+});
