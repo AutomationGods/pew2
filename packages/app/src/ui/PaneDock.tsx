@@ -42,7 +42,8 @@ interface Props {
   openCommands: () => void;
   openContext: () => void;
   openChecklist: DockProps["onChecklist"];
-  planMode: boolean;
+  stripsHere: { checklist?: boolean; plan?: boolean };
+  planHere: { planMode?: boolean } | undefined;
   selectors: DockProps["selectors"];
   send: (text: string) => boolean;
   attachments: DockProps["attachments"];
@@ -73,7 +74,8 @@ export function PaneDock({
   openCommands,
   openContext,
   openChecklist,
-  planMode,
+  stripsHere,
+  planHere,
   selectors,
   send,
   attachments,
@@ -149,8 +151,8 @@ export function PaneDock({
         showCommands={daemon.commands.length > 0}
         onCommands={openCommands}
         onProjectDetails={openContext}
-        onChecklist={openChecklist}
-        planMode={planMode}
+        onChecklist={stripsHere.checklist ? openChecklist : undefined}
+        planMode={stripsHere.plan && planHere?.planMode === true}
         selectors={selectors}
         onSend={send}
         busy={showsStop(daemon)}
