@@ -3,13 +3,7 @@
  * sheet, as states of one surface. `App.tsx` mounts it once paired.
  */
 import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Animated,
-  Pressable,
-  StyleSheet,
-  View,
-} from "react-native";
-import { GestureDetector } from "react-native-gesture-handler";
+import { View } from "react-native";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
 import Reanimated from "react-native-reanimated";
 import { StatusBar } from "expo-status-bar";
@@ -29,11 +23,10 @@ import { startingConversation } from "./pendingSession";
 
 import { applyCommand, type SlashCommand } from "./slashCommands";
 import { haptics } from "./ui/haptics";
-import { projectsForProvider, projectSourceKey } from "./projects";
 import { AgentColorProvider } from "./ui/stage/agentColor";
 import { usePalette } from "./ui/appearance";
 import { pewInk } from "./pew/palette";
-import { summarise, valueName } from "./ui/ConfigPicker";
+import { summarise } from "./ui/ConfigPicker";
 import { useReducedMotion } from "./ui/useReducedMotion";
 import { useKeyboardLift, useTypingState } from "./ui/useKeyboardLift";
 import { useDrawer } from "./ui/useDrawer";
@@ -48,13 +41,51 @@ import { useHomeState } from "./useHomeState";
 import { useSendFlow } from "./useSendFlow";
 import { useSheetState } from "./useSheetState";
 import { PaneBody } from "./ui/PaneBody";
+import { EdgeSwipeStrip, PaneCloser } from "./ui/DrawerLayer";
+import {
+  composerSelectors as composerSelectors_,
+  conversationView,
+  distinctMode,
+  isWorking,
+  pickActive,
+  STATUS_BAR_STYLE,
+  threadTopFor,
+} from "./screenPolicy";
+import {
+  useBannerChoice,
+  useJumpFade,
+  useProjectSelection,
+  useRefreshGoalsOnOpen,
+  useRestoreHold,
+} from "./useScreenHooks";
 import type { Pairing } from "./pairing";
 import { ScreenTopBar } from "./ui/ScreenTopBar";
-import type { ComposerAnchor, ComposerSelector } from "./ui/Composer";
 
-/** Longest Pew's "Reopening" waits for the full transcript before showing what it has. */
-const RESTORE_HOLD_MS = 2500;
-const NO_TURNS: never[] = [];
+
+// `EXPO_PUBLIC_DEV_SHEET=<name>` (development only) starts with that sheet
+// or overlay open. Read once: the environment is fixed at build time.
+const DEV_SHEET = __DEV__ ? process.env.EXPO_PUBLIC_DEV_SHEET : undefined;
+
+/** Answers an approval, confirmed physically: a warning buzz for a denial. */
+function answerWithFeedback(
+  answer: (requestId: string, optionId: string) => void,
+  requestId: string,
+  optionId: string,
+  deny: boolean,
+) {
+  if (deny) haptics.warned();
+  else haptics.sent();
+  answer(requestId, optionId);
+}
+
+/** Aims the next conversation at `cwd`, when there is an agent and a path. */
+function aimProject(
+  select: (providerId: string, path?: string) => void,
+  activeId: string | undefined,
+  cwd: string | undefined,
+) {
+  if (cwd && activeId) select(activeId, cwd);
+}
 
 export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => void }) {
   const palette = usePalette();
@@ -83,7 +114,7 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // or overlay open, so each can be checked on the simulator without a tap:
   // attach, connection, context, model, commands, newchat, thought, carousel,
   // checklist, goalsettings.
-  const devSheet = __DEV__ ? process.env.EXPO_PUBLIC_DEV_SHEET : undefined;
+  const devSheet = DEV_SHEET;
   const attachState = useAttachments(devSheet);
   const {
     attachments, setAttachments, attachmentsRef, setAttachOpen, openAttach, removeAttachment,
@@ -129,16 +160,8 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // list on its own; only picking one drawer entry while another is open swaps
   // the turns in place.
   const [threadKey, setThreadKey] = useState("new");
-  // A reopened conversation arrives from the computer in batches. Showing the
-  // first batch and then re-laying the list as the rest landed read as the
-  // chat rendering, vanishing and rendering again, so Pew's "Reopening" stays
-  // up until the last batch is in and the transcript appears once. A very
-  // long one (still loading after the hold) shows what it has instead of
-  // making you wait.
-  const [restoreHold, setRestoreHold] = useState(false);
   // Drives the scroll-to-latest control below.
   const [atBottom, setAtBottom] = useState(true);
-  const jumpOpacity = useRef(new Animated.Value(0)).current;
 
   const reduceMotion = useReducedMotion();
 
@@ -149,9 +172,7 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // remembered — must not leave the composer pointing at nothing, so the first
   // available agent still backs it up.
 
-  const active: Provider | undefined =
-    daemon.providers.find((p) => p.id === daemon.effectiveProviderId) ??
-    daemon.providers.find((p) => p.available);
+  const active: Provider | undefined = pickActive(daemon.providers, daemon.effectiveProviderId);
   // How long home waits for an agent before showing without one.
   const [homeWaited, setHomeWaited] = useState(false);
   useEffect(() => {
@@ -173,23 +194,7 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // Cheap and pure; the React Compiler memoizes it.
   const agentInk = pewInk(active?.color);
   const daemonSessions = daemon.sessions;
-  const projectKey = projectSourceKey(daemonSessions, activeId);
-  const projects = useMemo(
-    () => projectsForProvider(daemon.projects[activeId ?? ""], daemonSessions, activeId),
-    // `projectKey` stands in for `daemonSessions` on purpose — the array is
-    // rebuilt on every streamed chunk, and listing it would recompute the fold
-    // for every token that arrives. The rule cannot see that one summarises the
-    // other, so this is the one place it is overruled by hand.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [daemon.projects, projectKey, activeId],
-  );
-  const selectedProjectPath = activeId ? daemon.projectPath[activeId] : undefined;
-  const selectProject = useCallback(
-    (path?: string) => {
-      if (activeId) selectDaemonProject(activeId, path);
-    },
-    [activeId, selectDaemonProject],
-  );
+  const { projects, selectedProjectPath, selectProject } = useProjectSelection(daemon, activeId, selectDaemonProject);
 
   // A goal just launched from the New goal sheet opens straight into its
   // conversation, empty and "Starting" until the kickoff turn arrives. Before
@@ -199,19 +204,22 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // A conversation started with no message is the same case: open and empty
   // from the tap, "Starting" until the agent is up, then a ready composer.
   const startingRow = startingConversation(daemon.startingSessionId, daemon.sessionId, daemonSessions);
-  const launchTitle = launchingGoal ?? (startingRow && !daemon.sessionId ? startingRow.title : undefined);
-  const launching = launchTitle !== undefined && daemon.turns.length === 0 && !daemon.restoreTarget;
-  const inThread = daemon.turns.length > 0 || launching || startingRow !== undefined;
-  const sessionTitle = daemon.restoreTarget?.title
-    ?? (launching ? launchTitle : startingRow?.title)
-    ?? daemonSessions.find((session) => session.id === (daemon.sessionId ?? threadKey))?.title
-    ?? "New conversation";
+  const { launchTitle, launching, inThread, sessionTitle } = conversationView({
+    launchingGoal,
+    startingRow,
+    sessionId: daemon.sessionId,
+    turnCount: daemon.turns.length,
+    restoreTitle: daemon.restoreTarget?.title,
+    restoring: Boolean(daemon.restoreTarget),
+    sessions: daemonSessions,
+    threadKey,
+  });
 
   // Where the reading area begins and ends: under the nav, and above the
   // composer. Both fall back to the resting height of the thing they clear,
   // because `onLayout` only reports after the first paint — and a zero here is
   // a first message rendered hard against the composer, corrected a frame later.
-  const threadTop = insets.top + (navHeight || theme.space(12)) + theme.space(2);
+  const threadTop = threadTopFor(insets.top, navHeight, theme.space(12), theme.space(2));
   // Mirrors `styles.dock`: the composer at rest, plus that view's own padding.
   const restingDockHeight =
     theme.size.composerResting + theme.space(2) + (insets.bottom + theme.space(2));
@@ -234,10 +242,12 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // tools. `currentTool` is silent while the agent speaks and speaks again on
   // the next tool call, so this reads the same rule the line itself uses rather
   // than a second opinion about who is talking.
-  const newest = daemon.turns[daemon.turns.length - 1];
-  const answering = newest?.role === "agent" && newest.text.trim().length > 0;
-  const running = currentTool(daemon.activity) !== undefined;
-  const working = daemon.busy && !daemon.loadingSession && (running || !answering);
+  const working = isWorking({
+    turns: daemon.turns,
+    busy: daemon.busy,
+    loadingSession: daemon.loadingSession,
+    toolRunning: currentTool(daemon.activity) !== undefined,
+  });
 
   const homeState = useHomeState({
     daemon,
@@ -266,21 +276,17 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // folding it into the model pill would hide whichever one lost.
   const { model, mode: modeOption, level } = summarise(daemon.configOptions);
   // Never let one selector drive two pills.
-  const mode = modeOption && modeOption.id !== model?.id ? modeOption : undefined;
+  const mode = distinctMode(model, modeOption);
 
   useAgentFeedback(daemon.busy, daemon.turns, daemon.permission);
 
   const { paneSlide, edgeSwipeClosed, edgeSwipeOpen, drawerSwipe } = useDrawer({ menuOpen, setMenuOpen, reduceMotion });
+  const closeMenuWithTap = () => {
+    haptics.tap();
+    setMenuOpen(false);
+  };
 
-  useEffect(() => {
-    const animation = Animated.timing(jumpOpacity, {
-      toValue: atBottom ? 0 : 1,
-      duration: reduceMotion ? 0 : theme.motion.fast,
-      useNativeDriver: true,
-    });
-    animation.start();
-    return () => animation.stop();
-  }, [atBottom, reduceMotion, jumpOpacity]);
+  const jumpOpacity = useJumpFade(atBottom, reduceMotion);
 
 
   const openSession = useCallback(
@@ -317,25 +323,7 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // Deferred until the conversation the banner named is in the list: a banner
   // can launch the app cold, before the daemon has said what sessions exist,
   // and addressing an unknown id is a no-op that would silently lose it.
-  useEffect(() => {
-    if (!choice) return;
-    if (!daemonSessions.some((session) => session.id === choice.sessionId)) return;
-    setChoice(undefined);
-    if (choice.text) {
-      // Replied from the banner: answer that agent where it is and leave the
-      // user wherever they were. Being pulled into another project because you
-      // dashed off one line is the thing the reply box exists to avoid.
-      if (promptDaemon(choice.text, choice.sessionId)) {
-        haptics.sent();
-        return;
-      }
-      // The conversation has to be reloaded first (the daemon was restarted).
-      // Open it with the reply waiting in the composer rather than dropping
-      // what was typed: one tap to send beats losing it silently.
-      composer.current?.setDraft(choice.text);
-    }
-    openSession(choice.sessionId);
-  }, [choice, daemonSessions, promptDaemon, openSession, setChoice]);
+  useBannerChoice({ choice, setChoice, sessions: daemonSessions, promptDaemon, composer, openSession });
 
   const {
     dictation, send, retrySend, newGoalOpen, setNewGoalOpen, newGoalPrefill, setNewGoalPrefill,
@@ -370,7 +358,7 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
       setNewChatOpen(false);
       setLaunchingGoal(undefined);
       startTransition(() => {
-        if (cwd && activeId) selectDaemonProject(activeId, cwd);
+        aimProject(selectDaemonProject, activeId, cwd);
         leaveDaemon();
       });
     },
@@ -416,22 +404,14 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   const showAllGoals = useCallback(() => selectProvider(GOALS_PROVIDER_ID), [selectProvider]);
   // Goals change at the desk too: whenever the drawer opens with them on
   // show, ask again (the last-known list paints meanwhile).
-  const hasGgCoder = daemon.hasGgCoder;
-  const online = daemon.status === "online";
-  useEffect(() => {
-    if (menuOpen && hasGgCoder && online) refreshGoals();
-  }, [menuOpen, hasGgCoder, online, refreshGoals]);
-  const restoring = Boolean(daemon.restoreTarget) && daemon.loadingSession;
-  useEffect(() => {
-    if (!restoring) {
-      setRestoreHold(false);
-      return;
-    }
-    setRestoreHold(true);
-    const t = setTimeout(() => setRestoreHold(false), RESTORE_HOLD_MS);
-    return () => clearTimeout(t);
-  }, [restoring]);
-  const holdingRestore = restoring && restoreHold;
+  useRefreshGoalsOnOpen(menuOpen && daemon.hasGgCoder && daemon.status === "online", refreshGoals);
+  // A reopened conversation arrives from the computer in batches. Showing the
+  // first batch and then re-laying the list as the rest landed read as the
+  // chat rendering, vanishing and rendering again, so Pew's "Reopening" stays
+  // up until the last batch is in and the transcript appears once. A very
+  // long one (still loading after the hold) shows what it has instead of
+  // making you wait.
+  const holdingRestore = useRestoreHold(Boolean(daemon.restoreTarget) && daemon.loadingSession);
   useDevSheetCycle(devSheet, {
     setConnectionOpen,
     setContextOpen,
@@ -443,26 +423,25 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
     setCarouselOpen,
     setMenuOpen,
   });
-  const composerSelectors = useMemo<ComposerSelector[]>(() => [
-    ...(model ? [{ id: "model", value: "Model", label: `Model: ${valueName(model) ?? "Not reported"}${level ? `, ${valueName(level)}` : ""}`, onPress: (anchor: ComposerAnchor) => openComposerPicker("model", anchor) }] : []),
-    ...(mode && !ggAgent ? [{ id: "mode", value: valueName(mode) ?? mode.name, label: `${mode.name}: ${valueName(mode) ?? "Not reported"}`, onPress: (anchor: ComposerAnchor) => openComposerPicker("mode", anchor) }] : []),
-    ...(autopilotOffered
-      ? [{
-          id: "autopilot",
-          value: autopilotReviewing ? "Reviewing…" : "Autopilot",
-          label: autopilotReviewing ? "Autopilot, Ken is reviewing" : "Autopilot",
-          toggle: { on: autopilotOn },
-          onPress: toggleAutopilot,
-        }]
-      : []),
-  ], [model, mode, level, ggAgent, autopilotOffered, autopilotOn, autopilotReviewing, toggleAutopilot, openComposerPicker]);
+  const composerSelectors = useMemo(
+    () =>
+      composerSelectors_({
+        model,
+        mode,
+        level,
+        ggAgent,
+        autopilotOffered,
+        autopilotOn,
+        autopilotReviewing,
+        toggleAutopilot,
+        openPicker: openComposerPicker,
+      }),
+    [model, mode, level, ggAgent, autopilotOffered, autopilotOn, autopilotReviewing, toggleAutopilot, openComposerPicker],
+  );
 
   const answerPermission = useCallback(
-    (requestId: string, optionId: string, deny: boolean) => {
-      if (deny) haptics.warned();
-      else haptics.sent();
-      answerDaemon(requestId, optionId);
-    },
+    (requestId: string, optionId: string, deny: boolean) =>
+      answerWithFeedback(answerDaemon, requestId, optionId, deny),
     [answerDaemon],
   );
 
@@ -485,7 +464,7 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
     <ImageResolverProvider value={imageResolver}>
     <AgentColorProvider value={agentInk}>
     <View style={[styles.root, { backgroundColor: palette.color.bg }]}>
-      <StatusBar style={palette.scheme === "light" ? "dark" : "light"} />
+      <StatusBar style={STATUS_BAR_STYLE[palette.scheme]} />
 
       <DrawerLayer
         gesture={drawerSwipe}
@@ -514,11 +493,11 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
       <Reanimated.View style={[styles.pane, { backgroundColor: palette.color.bg }, paneSlide]}>
       {/* Starts below the nav: this strip is the hit target for anything it
           covers, and over the nav it would swallow taps on the menu button. */}
-      {!menuOpen && (
-        <GestureDetector gesture={edgeSwipeClosed}>
-          <View style={[styles.edgeSwipe, { top: insets.top + navHeight }]} />
-        </GestureDetector>
-      )}
+      <EdgeSwipeStrip
+        hidden={menuOpen}
+        gesture={edgeSwipeClosed}
+        style={[styles.edgeSwipe, { top: insets.top + navHeight }]}
+      />
       {/* Full-bleed on both edges: the thread runs behind the status bar and
           down to the home indicator, and a CanvasCover covers each of those
           regions, so content fades out into the canvas colour at both ends
@@ -552,7 +531,7 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
           inThread={inThread}
           threadKey={threadKey}
           scroller={scroller}
-          turns={holdingRestore ? NO_TURNS : shownTurns}
+          shownTurns={shownTurns}
           holdingRestore={holdingRestore}
           launching={launching}
           launchTitle={launchTitle}
@@ -594,8 +573,9 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
           openSessionId={openSessionId}
           openCommands={openCommands}
           openContext={openContext}
-          openChecklist={stripsHere.checklist ? openChecklist : undefined}
-          planMode={stripsHere.plan && planHere?.planMode === true}
+          openChecklist={openChecklist}
+          stripsHere={stripsHere}
+          planHere={planHere}
           selectors={composerSelectors}
           send={send}
           attachments={attachments}
@@ -631,24 +611,7 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
       {/* While the drawer is open the pane itself is the way back: tapping
           anywhere on it closes, which matches the push metaphor better than a
           separate dimming layer would. */}
-      {menuOpen && (
-        // The gesture lives on this wrapper rather than the Pressable, so a drag
-        // and a tap stay two separate things: the detector claims the touch once
-        // it moves horizontally, and the Pressable keeps everything else.
-        <GestureDetector gesture={edgeSwipeOpen}>
-          <View style={StyleSheet.absoluteFill}>
-            <Pressable
-              style={StyleSheet.absoluteFill}
-              accessibilityRole="button"
-              accessibilityLabel="Close menu"
-              onPress={() => {
-                haptics.tap();
-                setMenuOpen(false);
-              }}
-            />
-          </View>
-        </GestureDetector>
-      )}
+      <PaneCloser shown={menuOpen} gesture={edgeSwipeOpen} onClose={closeMenuWithTap} />
 
       </SafeAreaView>
       </Reanimated.View>

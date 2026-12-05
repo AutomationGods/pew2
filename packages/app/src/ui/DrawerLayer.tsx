@@ -3,7 +3,7 @@
  * list or peek, revealed when the pane slides right.
  */
 import type { ComponentProps } from "react";
-import { StyleSheet, View } from "react-native";
+import { Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import type { useDaemon } from "../useDaemon";
 import type { useGoalControls } from "../useGoalControls";
@@ -101,6 +101,61 @@ export function DrawerLayer({
           goalsPeek={
             !onGoals && daemon.hasGgCoder ? { ...goalList, onAll: showAllGoals } : undefined
           }
+        />
+      </View>
+    </GestureDetector>
+  );
+}
+
+type Gesture = ComponentProps<typeof GestureDetector>["gesture"];
+
+/**
+ * The left-edge strip that drags the drawer open. Starts below the nav: it is
+ * the hit target for anything it covers, and over the nav it would swallow
+ * taps on the menu button.
+ */
+export function EdgeSwipeStrip({
+  hidden,
+  gesture,
+  style,
+}: {
+  hidden: boolean;
+  gesture: Gesture;
+  style: StyleProp<ViewStyle>;
+}) {
+  if (hidden) return null;
+  return (
+    <GestureDetector gesture={gesture}>
+      <View style={style} />
+    </GestureDetector>
+  );
+}
+
+/**
+ * While the drawer is open the pane itself is the way back: tapping anywhere
+ * on it closes, which matches the push metaphor better than a dimming layer.
+ */
+export function PaneCloser({
+  shown,
+  gesture,
+  onClose,
+}: {
+  shown: boolean;
+  gesture: Gesture;
+  onClose: () => void;
+}) {
+  if (!shown) return null;
+  // The gesture lives on this wrapper rather than the Pressable, so a drag
+  // and a tap stay two separate things: the detector claims the touch once
+  // it moves horizontally, and the Pressable keeps everything else.
+  return (
+    <GestureDetector gesture={gesture}>
+      <View style={StyleSheet.absoluteFill}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          accessibilityRole="button"
+          accessibilityLabel="Close menu"
+          onPress={onClose}
         />
       </View>
     </GestureDetector>

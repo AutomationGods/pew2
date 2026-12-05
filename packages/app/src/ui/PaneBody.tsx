@@ -12,6 +12,7 @@ import { HomeView } from "./HomeView";
 
 /** For a prop that needs a function where there is nothing to do. */
 const NOOP = () => {};
+const NO_TURNS: never[] = [];
 
 type ThreadProps = ComponentProps<typeof ChatThread>;
 
@@ -21,7 +22,7 @@ interface Props {
   inThread: boolean;
   threadKey: string;
   scroller: RefObject<ChatThreadRef | null>;
-  turns: ThreadProps["turns"];
+  shownTurns: ThreadProps["turns"];
   holdingRestore: boolean;
   launching: boolean;
   launchTitle: string | undefined;
@@ -48,7 +49,7 @@ export function PaneBody({
   inThread,
   threadKey,
   scroller,
-  turns,
+  shownTurns,
   holdingRestore,
   launching,
   launchTitle,
@@ -87,7 +88,7 @@ export function PaneBody({
     <ChatThread
       key={threadKey}
       ref={scroller}
-      turns={turns}
+      turns={holdingRestore ? NO_TURNS : shownTurns}
       activeStream={daemon.activeStream}
       restore={
         launching
