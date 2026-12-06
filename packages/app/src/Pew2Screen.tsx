@@ -2,106 +2,66 @@
  * The main screen: drawer, conversation, home greeting, composer and every
  * sheet, as states of one surface. `App.tsx` mounts it once paired.
  */
-import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { View } from "react-native";
-import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaView } from "react-native-safe-area-context";
 import Reanimated from "react-native-reanimated";
 import { StatusBar } from "expo-status-bar";
-import { theme } from "./theme";
 import { makeStyles as makeAppStyles } from "./appStyles";
 import type { Provider } from "./useDaemon";
 import { currentTool } from "./activity";
-import { dockHeightFor, type DockHeights } from "./dockHeight";
 import { setOpenConversation } from "./ui/notifier";
 import { CallScreen } from "./ui/CallScreen";
 import type { ComposerDockHandle } from "./ui/ComposerDock";
-import type { ChatThreadRef } from "./ui/ChatThread";
 import { ImageResolverProvider } from "./ui/ChatImage";
 import { useAttachments } from "./ui/useAttachments";
 import { GOALS_PROVIDER_ID } from "./goalsAgent";
 import { startingConversation } from "./pendingSession";
-
-import { applyCommand, type SlashCommand } from "./slashCommands";
 import { haptics } from "./ui/haptics";
 import { AgentColorProvider } from "./ui/stage/agentColor";
 import { usePalette } from "./ui/appearance";
 import { pewInk } from "./pew/palette";
-import { summarise } from "./ui/ConfigPicker";
 import { useReducedMotion } from "./ui/useReducedMotion";
-import { useKeyboardLift, useTypingState } from "./ui/useKeyboardLift";
+import { useTypingState } from "./ui/useKeyboardLift";
 import { useDrawer } from "./ui/useDrawer";
 import { useAgentFeedback } from "./ui/useAgentFeedback";
 import { useGoalControls } from "./useGoalControls";
-import { useDevOpenSession, useDevSheetCycle } from "./devHarness";
+import { useDevSheetCycle } from "./devHarness";
 import { useLiveDaemon } from "./useLiveDaemon";
 import { PaneSheets } from "./ui/PaneSheets";
 import { PaneDock } from "./ui/PaneDock";
 import { DrawerLayer } from "./ui/DrawerLayer";
 import { useHomeState } from "./useHomeState";
-import { useSendFlow } from "./useSendFlow";
 import { useSheetState } from "./useSheetState";
 import { PaneBody } from "./ui/PaneBody";
 import { EdgeSwipeStrip, PaneCloser } from "./ui/DrawerLayer";
+import { conversationView, isWorking, pickActive, STATUS_BAR_STYLE } from "./screenPolicy";
 import {
-  composerSelectors as composerSelectors_,
-  conversationView,
-  distinctMode,
-  isWorking,
-  pickActive,
-  STATUS_BAR_STYLE,
-  threadTopFor,
-} from "./screenPolicy";
-import {
-  useBannerChoice,
   useJumpFade,
   useProjectSelection,
   useRefreshGoalsOnOpen,
   useRestoreHold,
 } from "./useScreenHooks";
+import { useThreadLayout } from "./useThreadLayout";
+import { useConversationActions } from "./useConversationActions";
+import { useComposerControls } from "./useComposerControls";
 import type { Pairing } from "./pairing";
 import { ScreenTopBar } from "./ui/ScreenTopBar";
-
 
 // `EXPO_PUBLIC_DEV_SHEET=<name>` (development only) starts with that sheet
 // or overlay open. Read once: the environment is fixed at build time.
 const DEV_SHEET = __DEV__ ? process.env.EXPO_PUBLIC_DEV_SHEET : undefined;
-
-/** Answers an approval, confirmed physically: a warning buzz for a denial. */
-function answerWithFeedback(
-  answer: (requestId: string, optionId: string) => void,
-  requestId: string,
-  optionId: string,
-  deny: boolean,
-) {
-  if (deny) haptics.warned();
-  else haptics.sent();
-  answer(requestId, optionId);
-}
-
-/** Aims the next conversation at `cwd`, when there is an agent and a path. */
-function aimProject(
-  select: (providerId: string, path?: string) => void,
-  activeId: string | undefined,
-  cwd: string | undefined,
-) {
-  if (cwd && activeId) select(activeId, cwd);
-}
 
 export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => void }) {
   const palette = usePalette();
   const styles = makeAppStyles(palette);
   const { daemon, voice, choice, setChoice, drawerRows } = useLiveDaemon(pairing);
 
-  // The rest of the hook's actions, pulled out for the same reason as
-  // `resumeDaemon` above: `daemon` is a fresh object every render (it spreads
-  // state over actions), while each function on it is stable. Naming them here
-  // lets every callback below depend on exactly what it calls, instead of on an
-  // identity that changes on every streamed chunk — which would rebuild the
-  // memoised dock and transcript cells for each token that arrives.
-  const {
-    answer: answerDaemon, leave: leaveDaemon, openSession: openDaemonSession, prompt: promptDaemon,
-    selectProject: selectDaemonProject, start: startDaemon,
-  } = daemon;
+  // `daemon` is a fresh object every render (it spreads state over actions),
+  // while each function on it is stable. Naming this one lets the project
+  // selection depend on exactly what it calls, instead of on an identity that
+  // changes on every streamed chunk.
+  const { selectProject: selectDaemonProject } = daemon;
 
   // Tell the notification layer which conversation is open, so a push that
   // arrives for the one already on screen is dropped instead of covering the
@@ -117,13 +77,30 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   const devSheet = DEV_SHEET;
   const attachState = useAttachments(devSheet);
   const {
-    attachments, setAttachments, attachmentsRef, setAttachOpen, openAttach, removeAttachment,
+    attachments,
+    setAttachments,
+    attachmentsRef,
+    setAttachOpen,
+    openAttach,
+    removeAttachment,
   } = attachState;
   const sheetState = useSheetState(devSheet);
   const {
-    menuOpen, setMenuOpen, setConnectionOpen, setContextOpen, openContext, closeMenu,
-    openConnection, setPicker, setCommandsOpen, setNewChatOpen, setThought, openComposerPicker,
-    openCommands, openThought, openGoalsDrawer,
+    menuOpen,
+    setMenuOpen,
+    setConnectionOpen,
+    setContextOpen,
+    openContext,
+    closeMenu,
+    openConnection,
+    setPicker,
+    setCommandsOpen,
+    setNewChatOpen,
+    setThought,
+    openComposerPicker,
+    openCommands,
+    openThought,
+    openGoalsDrawer,
   } = sheetState;
   // The draft lives inside the dock, not here.
   //
@@ -133,35 +110,23 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // line. This handle is how the root still reaches text it no longer owns.
   const composer = useRef<ComposerDockHandle>(null);
   const { typing, typingRef } = useTypingState();
-  // Measured so the thread's top inset always matches the real nav height.
-  const [navHeight, setNavHeight] = useState(0);
-  // The control strip and queue strip ride on top of the composer inside the
-  // dock overlay, so the thread has to clear them as well as the composer —
-  // measured, like the composer, rather than guessed.
-  const [stripsHeight, setStripsHeight] = useState(0);
-  // The thread's bottom inset and frosted zone track the dock's measured height.
-  //
-  // Two heights, not one, because the dock is a different size while you type:
-  // the context row is not in it. Measuring a single height meant every keyboard
-  // open paid a round trip — the row unmounts, the platform lays the dock out,
-  // `onLayout` reports, React re-renders, and only then does the transcript take
-  // up the new inset. The keyboard itself is already up by then, so the thread
-  // visibly re-seated a few frames after it, which is the lag.
-  //
-  // Keyed by that state, the second open onwards is instant: the height for the
-  // state being entered is already known, so it lands in the same commit as
-  // `typing` rather than after a measurement.
-  const [dockHeights, setDockHeights] = useState<DockHeights>({ typing: 0, resting: 0 });
-  const insets = useSafeAreaInsets();
-  const keyboard = useKeyboardLift(insets.bottom);
-  const scroller = useRef<ChatThreadRef>(null);
-  // Identifies the conversation on screen for remount purposes. Every other way
-  // of changing conversations empties the transcript first, which unmounts the
-  // list on its own; only picking one drawer entry while another is open swaps
-  // the turns in place.
-  const [threadKey, setThreadKey] = useState("new");
-  // Drives the scroll-to-latest control below.
-  const [atBottom, setAtBottom] = useState(true);
+  const {
+    navHeight,
+    setNavHeight,
+    stripsHeight,
+    setStripsHeight,
+    setDockHeights,
+    insets,
+    keyboard,
+    scroller,
+    threadKey,
+    setThreadKey,
+    atBottom,
+    setAtBottom,
+    threadTop,
+    dockHeight,
+    threadBottom,
+  } = useThreadLayout(typing);
 
   const reduceMotion = useReducedMotion();
 
@@ -194,7 +159,11 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // Cheap and pure; the React Compiler memoizes it.
   const agentInk = pewInk(active?.color);
   const daemonSessions = daemon.sessions;
-  const { projects, selectedProjectPath, selectProject } = useProjectSelection(daemon, activeId, selectDaemonProject);
+  const { projects, selectedProjectPath, selectProject } = useProjectSelection(
+    daemon,
+    activeId,
+    selectDaemonProject,
+  );
 
   // A goal just launched from the New goal sheet opens straight into its
   // conversation, empty and "Starting" until the kickoff turn arrives. Before
@@ -203,7 +172,11 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // opened some other conversation instead of the goal.
   // A conversation started with no message is the same case: open and empty
   // from the tap, "Starting" until the agent is up, then a ready composer.
-  const startingRow = startingConversation(daemon.startingSessionId, daemon.sessionId, daemonSessions);
+  const startingRow = startingConversation(
+    daemon.startingSessionId,
+    daemon.sessionId,
+    daemonSessions,
+  );
   const { launchTitle, launching, inThread, sessionTitle } = conversationView({
     launchingGoal,
     startingRow,
@@ -215,21 +188,6 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
     threadKey,
   });
 
-  // Where the reading area begins and ends: under the nav, and above the
-  // composer. Both fall back to the resting height of the thing they clear,
-  // because `onLayout` only reports after the first paint — and a zero here is
-  // a first message rendered hard against the composer, corrected a frame later.
-  const threadTop = threadTopFor(insets.top, navHeight, theme.space(12), theme.space(2));
-  // Mirrors `styles.dock`: the composer at rest, plus that view's own padding.
-  const restingDockHeight =
-    theme.size.composerResting + theme.space(2) + (insets.bottom + theme.space(2));
-  // The height for the state on screen now. Falls back to the other state's
-  // measurement before this one has ever been measured — which is only the very
-  // first keyboard open of a launch — and to the analytic resting height before
-  // either has. Both are closer than a zero, which would put the last message
-  // hard against the composer for a frame.
-  const dockHeight = dockHeightFor(dockHeights, typing, restingDockHeight);
-  const threadBottom = dockHeight + stripsHeight + theme.space(2);
   // Only until the answer itself starts arriving. The indicator occupies exactly
   // one body line at the same offset as the agent's first line, so text replacing
   // it lands where it was and the transcript never shifts — whereas an indicator
@@ -269,18 +227,15 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
     // undefined across a switch between two unresumed conversations and would
     // leave the jump-to-latest chip showing over a thread already at its end.
     setAtBottom(true);
-  }, [threadKey, inThread]);
-
-  // Model, permission mode and thinking level are whatever this agent
-  // advertised; pew2 keeps no model list of its own. Mode gets its own pill:
-  // folding it into the model pill would hide whichever one lost.
-  const { model, mode: modeOption, level } = summarise(daemon.configOptions);
-  // Never let one selector drive two pills.
-  const mode = distinctMode(model, modeOption);
+  }, [threadKey, inThread, setAtBottom]);
 
   useAgentFeedback(daemon.busy, daemon.turns, daemon.permission);
 
-  const { paneSlide, edgeSwipeClosed, edgeSwipeOpen, drawerSwipe } = useDrawer({ menuOpen, setMenuOpen, reduceMotion });
+  const { paneSlide, edgeSwipeClosed, edgeSwipeOpen, drawerSwipe } = useDrawer({
+    menuOpen,
+    setMenuOpen,
+    reduceMotion,
+  });
   const closeMenuWithTap = () => {
     haptics.tap();
     setMenuOpen(false);
@@ -288,99 +243,37 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
 
   const jumpOpacity = useJumpFade(atBottom, reduceMotion);
 
-
-  const openSession = useCallback(
-    (id: string) => {
-      // Closing the drawer is urgent; swapping the transcript underneath it is
-      // not, and they are separated here because they used to be one render.
-      //
-      // The spring that closes the drawer is started by an effect on
-      // `menuOpen`, and effects run after the commit — so it could not begin
-      // until React had finished the work in the same batch. That work is a
-      // whole new transcript: `threadKey` changes, the list remounts, and every
-      // turn in the conversation mounts and parses its markdown. The drawer
-      // therefore stayed still from the tap until all of that had landed, and
-      // only then started moving. That pause is the stagger — not a slow
-      // animation, a late one, and worst on the longest conversations.
-      //
-      // Marked non-urgent, the transcript renders in its own pass. The tap now
-      // commits nothing but `menuOpen`, the effect fires, and the drawer is
-      // already travelling while the turns are built behind it.
-      setMenuOpen(false);
-      setLaunchingGoal(undefined);
-      startTransition(() => {
-        // Remounts the thread so it re-arms at this transcript's own bottom.
-        // Deliberately not `daemon.sessionId`: a fresh conversation renders its
-        // optimistic first prompt before the daemon assigns an id, and keying on
-        // that would tear the list down mid-reply the moment the id landed.
-        setThreadKey(id);
-        openDaemonSession(id);
-      });
-    },
-    [openDaemonSession, setMenuOpen],
-  );
-
-  // Deferred until the conversation the banner named is in the list: a banner
-  // can launch the app cold, before the daemon has said what sessions exist,
-  // and addressing an unknown id is a no-op that would silently lose it.
-  useBannerChoice({ choice, setChoice, sessions: daemonSessions, promptDaemon, composer, openSession });
-
   const {
-    dictation, send, retrySend, newGoalOpen, setNewGoalOpen, newGoalPrefill, setNewGoalPrefill,
-  } = useSendFlow({
+    dictation,
+    send,
+    retrySend,
+    newGoalOpen,
+    setNewGoalOpen,
+    newGoalPrefill,
+    setNewGoalPrefill,
+    openSession,
+    startNewChat,
+    pickCommand,
+  } = useConversationActions({
     daemon,
     active,
+    activeId,
     composer,
+    choice,
+    setChoice,
+    drawerRows,
     attachmentsRef,
     setAttachments,
-    promptDaemon,
-    startDaemon,
+    setMenuOpen,
+    setNewChatOpen,
+    setCommandsOpen,
+    setLaunchingGoal,
+    setThreadKey,
   });
-
-
-  /**
-   * Leave the current conversation, with the next one aimed at `cwd`.
-   *
-   * Aiming it *is* choosing a project, so this goes through the same selection
-   * the drawer uses rather than a second, private notion of "where the next
-   * chat goes" — two of those would disagree the moment either was used. It
-   * narrows the drawer as a side effect, which is the honest reading: the app
-   * has one current project, and this just moved it.
-   */
-  const startNewChat = useCallback(
-    (cwd?: string) => {
-      // Same split as `openSession`: closing the drawer commits on its own so
-      // its slide starts on the tap, and leaving the conversation (the whole
-      // home screen mounts in its place: the hero Pew, its glow, the recent
-      // cards) renders behind it as a transition. Together in one batch, the
-      // drawer sat still until home had finished building, then slid.
-      setMenuOpen(false);
-      setNewChatOpen(false);
-      setLaunchingGoal(undefined);
-      startTransition(() => {
-        aimProject(selectDaemonProject, activeId, cwd);
-        leaveDaemon();
-      });
-    },
-    [activeId, selectDaemonProject, leaveDaemon, setMenuOpen, setNewChatOpen],
-  );
-  useDevOpenSession({ rows: drawerRows, activeId, openSession, startNewChat, setNewChatOpen });
 
   // The drawer only ever offers this beside a named project, so it always has
   // a path to hand — no undefined branch to fall back on here.
   const newConversation = startNewChat;
-
-  const pickCommand = useCallback((command: SlashCommand) => {
-    // Placed in the composer rather than sent: a command may still want an
-    // argument, and even one that does not should be reviewed before running.
-    composer.current?.setDraft(applyCommand(command));
-    setCommandsOpen(false);
-    // Straight back to typing, caret after the trailing space. Deferred past
-    // this commit because the sheet still holds focus during it, and focusing
-    // a field the system is about to blur does nothing.
-    requestAnimationFrame(() => composer.current?.focus());
-  }, [setCommandsOpen]);
-
 
   const goals = useGoalControls({
     daemon,
@@ -394,9 +287,18 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
     setNewGoalOpen,
   });
   const {
-    gg, refreshGoals, openSessionId, queuedHere, shownTurns, cancelQueued, planHere, stripsHere,
-    openChecklist, ggAgent, autopilotOffered, autopilotOn, autopilotReviewing, toggleAutopilot,
-    openGoal, deleteGoal, openNewGoal,
+    gg,
+    refreshGoals,
+    openSessionId,
+    queuedHere,
+    shownTurns,
+    cancelQueued,
+    planHere,
+    stripsHere,
+    openChecklist,
+    openGoal,
+    deleteGoal,
+    openNewGoal,
   } = goals;
   // Goals are reachable from any agent: the drawer's peek and the home chip.
   // "All" switches the drawer to GG Goals' full list, staying open.
@@ -423,28 +325,11 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
     setCarouselOpen,
     setMenuOpen,
   });
-  const composerSelectors = useMemo(
-    () =>
-      composerSelectors_({
-        model,
-        mode,
-        level,
-        ggAgent,
-        autopilotOffered,
-        autopilotOn,
-        autopilotReviewing,
-        toggleAutopilot,
-        openPicker: openComposerPicker,
-      }),
-    [model, mode, level, ggAgent, autopilotOffered, autopilotOn, autopilotReviewing, toggleAutopilot, openComposerPicker],
-  );
-
-  const answerPermission = useCallback(
-    (requestId: string, optionId: string, deny: boolean) =>
-      answerWithFeedback(answerDaemon, requestId, optionId, deny),
-    [answerDaemon],
-  );
-
+  const { mode, composerSelectors, answerPermission } = useComposerControls({
+    daemon,
+    goals,
+    openComposerPicker,
+  });
 
   // Images the agent named by path live on the desktop, and the socket is the
   // only way to them. Provided here rather than passed down because pictures
@@ -462,169 +347,167 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
 
   return (
     <ImageResolverProvider value={imageResolver}>
-    <AgentColorProvider value={agentInk}>
-    <View style={[styles.root, { backgroundColor: palette.color.bg }]}>
-      <StatusBar style={STATUS_BAR_STYLE[palette.scheme]} />
+      <AgentColorProvider value={agentInk}>
+        <View style={[styles.root, { backgroundColor: palette.color.bg }]}>
+          <StatusBar style={STATUS_BAR_STYLE[palette.scheme]} />
 
-      <DrawerLayer
-        gesture={drawerSwipe}
-        open={menuOpen}
-        daemon={daemon}
-        rows={drawerRows}
-        activeId={activeId}
-        openSession={openSession}
-        newConversation={newConversation}
-        projects={projects}
-        selectedProjectPath={selectedProjectPath}
-        selectProject={selectProject}
-        reduceMotion={reduceMotion}
-        remote={pairing.remote}
-        openConnection={openConnection}
-        closeMenu={closeMenu}
-        gg={gg}
-        refreshGoals={refreshGoals}
-        openGoal={openGoal}
-        deleteGoal={deleteGoal}
-        openNewGoal={openNewGoal}
-        showAllGoals={showAllGoals}
-      />
+          <DrawerLayer
+            gesture={drawerSwipe}
+            open={menuOpen}
+            daemon={daemon}
+            rows={drawerRows}
+            activeId={activeId}
+            openSession={openSession}
+            newConversation={newConversation}
+            projects={projects}
+            selectedProjectPath={selectedProjectPath}
+            selectProject={selectProject}
+            reduceMotion={reduceMotion}
+            remote={pairing.remote}
+            openConnection={openConnection}
+            closeMenu={closeMenu}
+            gg={gg}
+            refreshGoals={refreshGoals}
+            openGoal={openGoal}
+            deleteGoal={deleteGoal}
+            openNewGoal={openNewGoal}
+            showAllGoals={showAllGoals}
+          />
 
-      {/* The conversation pane. Slides right to reveal the drawer beneath. */}
-      <Reanimated.View style={[styles.pane, { backgroundColor: palette.color.bg }, paneSlide]}>
-      {/* Starts below the nav: this strip is the hit target for anything it
+          {/* The conversation pane. Slides right to reveal the drawer beneath. */}
+          <Reanimated.View style={[styles.pane, { backgroundColor: palette.color.bg }, paneSlide]}>
+            {/* Starts below the nav: this strip is the hit target for anything it
           covers, and over the nav it would swallow taps on the menu button. */}
-      <EdgeSwipeStrip
-        hidden={menuOpen}
-        gesture={edgeSwipeClosed}
-        style={[styles.edgeSwipe, { top: insets.top + navHeight }]}
-      />
-      {/* Full-bleed on both edges: the thread runs behind the status bar and
+            <EdgeSwipeStrip
+              hidden={menuOpen}
+              gesture={edgeSwipeClosed}
+              style={[styles.edgeSwipe, { top: insets.top + navHeight }]}
+            />
+            {/* Full-bleed on both edges: the thread runs behind the status bar and
           down to the home indicator, and a CanvasCover covers each of those
           regions, so content fades out into the canvas colour at both ends
           rather than meeting a solid band. The dock carries the bottom inset
           itself. */}
-      <SafeAreaView style={styles.paneInner} edges={[]}>
+            <SafeAreaView style={styles.paneInner} edges={[]}>
+              <ScreenTopBar
+                daemon={daemon}
+                goals={goals}
+                insets={insets}
+                navHeight={navHeight}
+                setNavHeight={setNavHeight}
+                setMenuOpen={setMenuOpen}
+                setNewChatOpen={setNewChatOpen}
+                sessionTitle={sessionTitle}
+                inThread={inThread}
+                holdingRestore={holdingRestore}
+                active={active}
+                voiceAvailable={voice.available}
+                onStartCall={() => voice.startCall(daemon.sessionId)}
+              />
 
-      <ScreenTopBar
-        daemon={daemon}
-        goals={goals}
-        insets={insets}
-        navHeight={navHeight}
-        setNavHeight={setNavHeight}
-        setMenuOpen={setMenuOpen}
-        setNewChatOpen={setNewChatOpen}
-        sessionTitle={sessionTitle}
-        inThread={inThread}
-        holdingRestore={holdingRestore}
-        active={active}
-        voiceAvailable={voice.available}
-        onStartCall={() => voice.startCall(daemon.sessionId)}
-      />
-
-      {/* The one thing the keyboard moves: the thread and the dock ride up as a
+              {/* The one thing the keyboard moves: the thread and the dock ride up as a
           single transform, so the gap between them never changes and nothing
           re-lays out on the keyboard's clock. */}
-      <Reanimated.View style={[styles.body, keyboard.pane]}>
-        <PaneBody
-          daemon={daemon}
-          home={homeState}
-          inThread={inThread}
-          threadKey={threadKey}
-          scroller={scroller}
-          shownTurns={shownTurns}
-          holdingRestore={holdingRestore}
-          launching={launching}
-          launchTitle={launchTitle}
-          threadTop={threadTop}
-          threadBottom={threadBottom}
-          working={working}
-          indicatorTop={insets.top + navHeight}
-          indicatorBottom={dockHeight + stripsHeight}
-          setAtBottom={setAtBottom}
-          openThought={openThought}
-          retrySend={retrySend}
-          keyboard={keyboard}
-          active={active}
-          homeWaited={homeWaited}
-          reduceMotion={reduceMotion}
-          openSession={openSession}
-          goals={gg.goals}
-          openGoalsDrawer={openGoalsDrawer}
-        />
+              <Reanimated.View style={[styles.body, keyboard.pane]}>
+                <PaneBody
+                  daemon={daemon}
+                  home={homeState}
+                  inThread={inThread}
+                  threadKey={threadKey}
+                  scroller={scroller}
+                  shownTurns={shownTurns}
+                  holdingRestore={holdingRestore}
+                  launching={launching}
+                  launchTitle={launchTitle}
+                  threadTop={threadTop}
+                  threadBottom={threadBottom}
+                  working={working}
+                  indicatorTop={insets.top + navHeight}
+                  indicatorBottom={dockHeight + stripsHeight}
+                  setAtBottom={setAtBottom}
+                  openThought={openThought}
+                  retrySend={retrySend}
+                  keyboard={keyboard}
+                  active={active}
+                  homeWaited={homeWaited}
+                  reduceMotion={reduceMotion}
+                  openSession={openSession}
+                  goals={gg.goals}
+                  openGoalsDrawer={openGoalsDrawer}
+                />
 
-        <PaneDock
-          styles={styles}
-          daemon={daemon}
-          composer={composer}
-          scroller={scroller}
-          atBottom={atBottom}
-          setAtBottom={setAtBottom}
-          jumpOpacity={jumpOpacity}
-          reduceMotion={reduceMotion}
-          dockHeight={dockHeight}
-          stripsHeight={stripsHeight}
-          setStripsHeight={setStripsHeight}
-          setDockHeights={setDockHeights}
-          typing={typing}
-          bottomInset={insets.bottom}
-          queuedHere={queuedHere}
-          cancelQueued={cancelQueued}
-          active={active}
-          openSessionId={openSessionId}
-          openCommands={openCommands}
-          openContext={openContext}
-          openChecklist={openChecklist}
-          stripsHere={stripsHere}
-          planHere={planHere}
-          selectors={composerSelectors}
-          send={send}
-          attachments={attachments}
-          openAttach={openAttach}
-          removeAttachment={removeAttachment}
-          dictation={dictation}
-        />
-      </Reanimated.View>
+                <PaneDock
+                  styles={styles}
+                  daemon={daemon}
+                  composer={composer}
+                  scroller={scroller}
+                  atBottom={atBottom}
+                  setAtBottom={setAtBottom}
+                  jumpOpacity={jumpOpacity}
+                  reduceMotion={reduceMotion}
+                  dockHeight={dockHeight}
+                  stripsHeight={stripsHeight}
+                  setStripsHeight={setStripsHeight}
+                  setDockHeights={setDockHeights}
+                  typing={typing}
+                  bottomInset={insets.bottom}
+                  queuedHere={queuedHere}
+                  cancelQueued={cancelQueued}
+                  active={active}
+                  openSessionId={openSessionId}
+                  openCommands={openCommands}
+                  openContext={openContext}
+                  openChecklist={openChecklist}
+                  stripsHere={stripsHere}
+                  planHere={planHere}
+                  selectors={composerSelectors}
+                  send={send}
+                  attachments={attachments}
+                  openAttach={openAttach}
+                  removeAttachment={removeAttachment}
+                  dictation={dictation}
+                />
+              </Reanimated.View>
 
-      {/* Outside the lifted pane: a sheet belongs to the screen's bottom edge,
+              {/* Outside the lifted pane: a sheet belongs to the screen's bottom edge,
           not to the composer, so it must not ride up with the keyboard. */}
-      <PaneSheets
-        sheets={sheetState}
-        attach={attachState}
-        daemon={daemon}
-        goals={goals}
-        pairing={pairing}
-        onUnpair={onUnpair}
-        pickCommand={pickCommand}
-        projects={projects}
-        startNewChat={startNewChat}
-        carouselOpen={carouselOpen}
-        carouselAgents={carouselAgents}
-        activeId={activeId}
-        closeCarousel={closeCarousel}
-        mode={mode}
-        newGoalOpen={newGoalOpen}
-        newGoalPrefill={newGoalPrefill}
-        answerPermission={answerPermission}
-        send={send}
-      />
+              <PaneSheets
+                sheets={sheetState}
+                attach={attachState}
+                daemon={daemon}
+                goals={goals}
+                pairing={pairing}
+                onUnpair={onUnpair}
+                pickCommand={pickCommand}
+                projects={projects}
+                startNewChat={startNewChat}
+                carouselOpen={carouselOpen}
+                carouselAgents={carouselAgents}
+                activeId={activeId}
+                closeCarousel={closeCarousel}
+                mode={mode}
+                newGoalOpen={newGoalOpen}
+                newGoalPrefill={newGoalPrefill}
+                answerPermission={answerPermission}
+                send={send}
+              />
 
-      {/* While the drawer is open the pane itself is the way back: tapping
+              {/* While the drawer is open the pane itself is the way back: tapping
           anywhere on it closes, which matches the push metaphor better than a
           separate dimming layer would. */}
-      <PaneCloser shown={menuOpen} gesture={edgeSwipeOpen} onClose={closeMenuWithTap} />
+              <PaneCloser shown={menuOpen} gesture={edgeSwipeOpen} onClose={closeMenuWithTap} />
+            </SafeAreaView>
+          </Reanimated.View>
 
-      </SafeAreaView>
-      </Reanimated.View>
-
-      <CallScreen
-        call={voice.state}
-        onHangUp={voice.hangUp}
-        onMute={voice.setMuted}
-        onSpeaker={voice.setSpeaker}
-        onRetry={voice.retry}
-      />
-    </View>
-    </AgentColorProvider>
+          <CallScreen
+            call={voice.state}
+            onHangUp={voice.hangUp}
+            onMute={voice.setMuted}
+            onSpeaker={voice.setSpeaker}
+            onRetry={voice.retry}
+          />
+        </View>
+      </AgentColorProvider>
     </ImageResolverProvider>
   );
 }
