@@ -109,10 +109,7 @@ export function projectsForProvider(
  * filesystem allows, including whatever punctuation an ordinary delimiter would
  * have picked.
  */
-export function projectSourceKey(
-  sessions: Session[],
-  providerId: string | undefined,
-): string {
+export function projectSourceKey(sessions: Session[], providerId: string | undefined): string {
   if (!providerId) return "";
   let key = "";
   for (const session of sessions) {
@@ -132,13 +129,19 @@ export function projectSourceKey(
  * segment could collide there, which is why it is the fallback and not the
  * rule.
  */
-export function sessionInProject(session: Pick<Session, "cwd" | "folder">, project: Project): boolean {
+export function sessionInProject(
+  session: Pick<Session, "cwd" | "folder">,
+  project: Project,
+): boolean {
   if (session.cwd) return session.cwd === project.path;
   return session.folder !== undefined && session.folder === project.name;
 }
 
 /** The history list, narrowed to one project. `undefined` means all of them. */
-export function sessionsInProject<T extends Pick<Session, "cwd" | "folder">>(sessions: T[], project: Project | undefined): T[] {
+export function sessionsInProject<T extends Pick<Session, "cwd" | "folder">>(
+  sessions: T[],
+  project: Project | undefined,
+): T[] {
   if (!project) return sessions;
   return sessions.filter((session) => sessionInProject(session, project));
 }
@@ -163,6 +166,48 @@ export interface ProjectTabItem {
 export function projectTabItems(projects: readonly Project[]): ProjectTabItem[] {
   return [
     { label: "All", a11y: "All projects" },
-    ...projects.map((project) => ({ path: project.path, label: project.name, a11y: `Project ${project.name}` })),
+    ...projects.map((project) => ({
+      path: project.path,
+      label: project.name,
+      a11y: `Project ${project.name}`,
+    })),
   ];
+}
+
+function queryWords(query: string): string[] {
+  return query.toLowerCase().split(/\s+/).filter(Boolean);
+}
+
+function matchesWords(words: string[], ...fields: (string | undefined)[]): boolean {
+  const haystack = fields.filter(Boolean).join("\n").toLowerCase();
+  return words.every((word) => haystack.includes(word));
+}
+
+/**
+ * Projects whose name or path contains every word of `query`. Worktree folders
+ * carry their branch name, so this also finds branches. The chosen project is
+ * always kept, so the selection never vanishes from the strip.
+ */
+export function projectsMatching(
+  projects: Project[],
+  query: string,
+  selectedPath?: string,
+): Project[] {
+  const words = queryWords(query);
+  if (words.length === 0) return projects;
+  return projects.filter(
+    (project) => project.path === selectedPath || matchesWords(words, project.name, project.path),
+  );
+}
+
+/** Chats whose title or folder contains every word of `query`. */
+export function sessionsMatching<T extends { title?: string; cwd?: string; folder?: string }>(
+  sessions: T[],
+  query: string,
+): T[] {
+  const words = queryWords(query);
+  if (words.length === 0) return sessions;
+  return sessions.filter((session) =>
+    matchesWords(words, session.title, session.cwd, session.folder),
+  );
 }

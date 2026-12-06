@@ -64,7 +64,8 @@ async function countFile(filePath: string, expectedSessionId: string): Promise<n
         lastMessageId = entry.id;
         messages.set(entry.id, {
           parentId: typeof entry.parentId === "string" ? entry.parentId : null,
-          role: message?.role === "user" || message?.role === "assistant" ? message.role : undefined,
+          role:
+            message?.role === "user" || message?.role === "assistant" ? message.role : undefined,
           hasText: hasVisibleText(message?.content),
         });
       }
@@ -147,6 +148,75 @@ export async function hydrateGgCoderMessageCounts(
   await Promise.all(Array.from({ length: Math.min(12, pending.length) }, worker));
 }
 
+async function readConversationId(
+  session: AgentSession,
+  sessionsRoot: string,
+  listings: Map<string, Promise<string[]>>,
+): Promise<string | undefined> {
+  const directory = path.join(sessionsRoot, encodeCwd(session.cwd));
+  let listing = listings.get(directory);
+  if (!listing) {
+    listing = readdir(directory).catch(() => []);
+    listings.set(directory, listing);
+  }
+  const suffix = `_${session.sessionId.slice(0, 8)}.jsonl`;
+  for (const name of (await listing).filter((entry) => entry.endsWith(suffix))) {
+    const lines = readline.createInterface({
+      input: createReadStream(path.join(directory, name)),
+      crlfDelay: Infinity,
+    });
+    try {
+      for await (const line of lines) {
+        const entry = asRecord(JSON.parse(line));
+        if (entry?.type === "session" && entry.id === session.sessionId) {
+          return asString(entry.conversationId) ?? session.sessionId;
+        }
+        break;
+      }
+    } catch {
+      // Unreadable header: this candidate cannot be matched to a conversation.
+    } finally {
+      lines.close();
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Keeps one row per GG Coder conversation, the newest generation.
+ *
+ * Compaction writes each generation to a new session file with the same
+ * `conversationId`, and `session/list` returns every one, so a long chat showed
+ * as several identical rows. Expects `sessions` newest first; a session whose
+ * header cannot be read is kept as its own conversation.
+ */
+export async function collapseGgCoderGenerations(
+  sessions: AgentSession[],
+  sessionsRoot = path.join(homedir(), ".gg", "sessions"),
+): Promise<AgentSession[]> {
+  const keys: (string | undefined)[] = new Array(sessions.length);
+  const listings = new Map<string, Promise<string[]>>();
+  let next = 0;
+  const worker = async () => {
+    while (next < sessions.length) {
+      const index = next++;
+      try {
+        keys[index] = await readConversationId(sessions[index]!, sessionsRoot, listings);
+      } catch {
+        keys[index] = undefined;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(12, sessions.length) }, worker));
+  const seen = new Set<string>();
+  return sessions.filter((session, index) => {
+    const key = keys[index] ?? session.sessionId;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
 /** A `session/update` payload, or one of Ken's persisted verdicts (`kind: "autopilot"`). */
 export type GgCoderDisplayUpdate = Record<string, unknown> | KenMarker;
 
@@ -183,7 +253,13 @@ const MARKER_PHASES: Record<string, KenMarker["phase"]> = {
 };
 
 function readMarker(data: unknown): (KenMarker & { afterMessageCount: number }) | undefined {
-  const p = data as { version?: unknown; phase?: unknown; reason?: unknown; body?: unknown; afterMessageCount?: unknown } | null;
+  const p = data as {
+    version?: unknown;
+    phase?: unknown;
+    reason?: unknown;
+    body?: unknown;
+    afterMessageCount?: unknown;
+  } | null;
   if (p?.version !== 1 || typeof p.phase !== "string") return undefined;
   const phase = MARKER_PHASES[p.phase];
   if (!phase) return undefined;
@@ -219,7 +295,9 @@ async function readCheckpoint(filePath: string): Promise<DisplayCheckpoint | und
   let lastMessageId: string | undefined;
   // File order of messages and Ken markers: a marker's anchor can only be
   // trusted up to where it was actually written (GG Coder's resolveAnchor).
-  const order: ({ message: string; system: boolean } | { marker: KenMarker & { afterMessageCount: number } })[] = [];
+  const order: (
+    { message: string; system: boolean } | { marker: KenMarker & { afterMessageCount: number } }
+  )[] = [];
 
   for (const line of text.split("\n")) {
     if (!line) continue;
@@ -420,7 +498,11 @@ function reconstructCheckpoints(checkpoints: DisplayCheckpoint[]): {
         continue;
       }
       carried = [];
-      messages.push(markers.length > 0 ? { ...message, markersBefore: markers } : { ...message, markersBefore: undefined });
+      messages.push(
+        markers.length > 0
+          ? { ...message, markersBefore: markers }
+          : { ...message, markersBefore: undefined },
+      );
     }
     const checkpointTrailing = [...carried, ...checkpoint.trailing];
     const keys = messages.map((message) =>
@@ -521,7 +603,10 @@ export async function loadGgCoderDisplayHistory(
     if (message.role === "assistant") {
       const thought = historyThoughts(message.content);
       if (thought) {
-        updates.push({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: thought } });
+        updates.push({
+          sessionUpdate: "agent_thought_chunk",
+          content: { type: "text", text: thought },
+        });
       }
       const text = messageText(message.content);
       const images = historyImages(message.content);

@@ -3,7 +3,11 @@ import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import type { AgentSession } from "./connect";
-import { hydrateGgCoderMessageCounts, loadGgCoderDisplayHistory } from "./ggcoder-history";
+import {
+  collapseGgCoderGenerations,
+  hydrateGgCoderMessageCounts,
+  loadGgCoderDisplayHistory,
+} from "./ggcoder-history";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -45,7 +49,12 @@ test("counts the unopened GG Coder lineage exactly as ACP replay renders it", as
       message: { role: "assistant", content: "Not on the active branch" },
     },
     { type: "message", id: "u2", parentId: "a2", message: { role: "user", content: "Thanks" } },
-    { type: "message", id: "a3", parentId: "u2", message: { role: "assistant", content: "Any time" } },
+    {
+      type: "message",
+      id: "a3",
+      parentId: "u2",
+      message: { role: "assistant", content: "Any time" },
+    },
   ];
   await writeFile(
     path.join(directory, `2026-07-31T12-00-00-000Z_${sessionId.slice(0, 8)}.jsonl`),
@@ -70,14 +79,18 @@ test("loads a compacted GG Coder chain locally without the child summary or over
   const conversationId = parentId;
   const parentMessages = [
     { type: "message", id: "u1", parentId: null, message: { role: "user", content: "First" } },
-    { type: "message", id: "a1", parentId: "u1", message: { role: "assistant", content: "Answer" } },
+    {
+      type: "message",
+      id: "a1",
+      parentId: "u1",
+      message: { role: "assistant", content: "Answer" },
+    },
   ];
   await writeFile(
     path.join(directory, `parent_${parentId.slice(0, 8)}.jsonl`),
-    [
-      { type: "session", id: parentId, conversationId, cwd, leafId: "a1" },
-      ...parentMessages,
-    ].map((entry) => JSON.stringify(entry)).join("\n"),
+    [{ type: "session", id: parentId, conversationId, cwd, leafId: "a1" }, ...parentMessages]
+      .map((entry) => JSON.stringify(entry))
+      .join("\n"),
   );
   await writeFile(
     path.join(directory, `child_${childId.slice(0, 8)}.jsonl`),
@@ -96,11 +109,33 @@ test("loads a compacted GG Coder chain locally without the child summary or over
         parentId: null,
         message: { role: "user", content: "[Previous conversation summary]\nOld context" },
       },
-      { type: "message", id: "u1-copy", parentId: "summary", message: { role: "user", content: "First" } },
-      { type: "message", id: "a1-copy", parentId: "u1-copy", message: { role: "assistant", content: "Answer" } },
-      { type: "message", id: "u2", parentId: "a1-copy", message: { role: "user", content: "Second" } },
-      { type: "message", id: "a2", parentId: "u2", message: { role: "assistant", content: "Done" } },
-    ].map((entry) => JSON.stringify(entry)).join("\n"),
+      {
+        type: "message",
+        id: "u1-copy",
+        parentId: "summary",
+        message: { role: "user", content: "First" },
+      },
+      {
+        type: "message",
+        id: "a1-copy",
+        parentId: "u1-copy",
+        message: { role: "assistant", content: "Answer" },
+      },
+      {
+        type: "message",
+        id: "u2",
+        parentId: "a1-copy",
+        message: { role: "user", content: "Second" },
+      },
+      {
+        type: "message",
+        id: "a2",
+        parentId: "u2",
+        message: { role: "assistant", content: "Done" },
+      },
+    ]
+      .map((entry) => JSON.stringify(entry))
+      .join("\n"),
   );
 
   const updates = await loadGgCoderDisplayHistory(childId, cwd, root);
@@ -119,7 +154,11 @@ test("replays Ken's persisted Autopilot verdicts where they were written", async
   const directory = path.join(root, "Users_test_ken-project");
   await mkdir(directory, { recursive: true });
   const id = "cccccccc-1234-1234-1234-123456789abc";
-  const marker = (phase: string, afterMessageCount: number, extra: Record<string, string> = {}) => ({
+  const marker = (
+    phase: string,
+    afterMessageCount: number,
+    extra: Record<string, string> = {},
+  ) => ({
     type: "custom",
     kind: "autopilot_marker",
     parentId: null,
@@ -131,19 +170,36 @@ test("replays Ken's persisted Autopilot verdicts where they were written", async
     [
       { type: "session", id, cwd, leafId: "a2" },
       { type: "message", id: "u1", parentId: null, message: { role: "user", content: "Build it" } },
-      { type: "message", id: "a1", parentId: "u1", message: { role: "assistant", content: "Built" } },
+      {
+        type: "message",
+        id: "a1",
+        parentId: "u1",
+        message: { role: "assistant", content: "Built" },
+      },
       marker("prompted", 2, { body: "Add a test" }),
       // Same payload re-persisted by an old path: kept once.
       marker("prompted", 2, { body: "Add a test" }),
-      { type: "message", id: "u2", parentId: "a1", message: { role: "user", content: "[injected]", provenance: hidden } },
-      { type: "message", id: "a2", parentId: "u2", message: { role: "assistant", content: "Tested" } },
+      {
+        type: "message",
+        id: "u2",
+        parentId: "a1",
+        message: { role: "user", content: "[injected]", provenance: hidden },
+      },
+      {
+        type: "message",
+        id: "a2",
+        parentId: "u2",
+        message: { role: "assistant", content: "Tested" },
+      },
       // Anchor past what was on disk when written: clamped to 4.
       marker("done", 9),
       // A desktop-only phase name maps onto the wire's.
       marker("plan_approved", 4, { reason: "solid" }),
       // Unknown phases are ignored.
       marker("mystery", 1),
-    ].map((entry) => JSON.stringify(entry)).join("\n"),
+    ]
+      .map((entry) => JSON.stringify(entry))
+      .join("\n"),
   );
 
   const updates = await loadGgCoderDisplayHistory(id, cwd, root);
@@ -154,5 +210,44 @@ test("replays Ken's persisted Autopilot verdicts where they were written", async
     { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Tested" } },
     { kind: "autopilot", phase: "done" },
     { kind: "autopilot", phase: "plan_accepted", reason: "solid" },
+  ]);
+});
+
+test("compaction generations of one GG Coder conversation list as one row, newest kept", async () => {
+  const root = await mkdtemp(path.join(tmpdir(), "pew2-gg-collapse-"));
+  roots.push(root);
+  const cwd = "/Users/test/storewren";
+  const directory = path.join(root, "Users_test_storewren");
+  await mkdir(directory, { recursive: true });
+  const conversation = "1d335288-5a33-4d13-967a-d8db24648453";
+  const write = (id: string, header: Record<string, unknown>) =>
+    writeFile(
+      path.join(directory, `2026-12-06T00-00-00-000Z_${id.slice(0, 8)}.jsonl`),
+      `${JSON.stringify({ type: "session", id, cwd, ...header })}\n`,
+    );
+  await write(conversation, { conversationId: conversation, generation: 0 });
+  await write("e380ac44-e486-412e-be0b-aab1518876da", {
+    conversationId: conversation,
+    generation: 1,
+  });
+  await write("1c645215-4a73-4657-84c3-968a5354da40", {
+    conversationId: conversation,
+    generation: 2,
+  });
+  await write("b31459e3-169f-4c72-8e2c-fc18de7b544f", { generation: 0 });
+  const sessions: AgentSession[] = [
+    { sessionId: "1c645215-4a73-4657-84c3-968a5354da40", cwd, title: "Fix README" },
+    { sessionId: "b31459e3-169f-4c72-8e2c-fc18de7b544f", cwd, title: "Other" },
+    { sessionId: "e380ac44-e486-412e-be0b-aab1518876da", cwd, title: "Fix README" },
+    { sessionId: conversation, cwd, title: "Fix README" },
+    { sessionId: "99999999-0000-0000-0000-000000000000", cwd, title: "No file" },
+  ];
+
+  const kept = await collapseGgCoderGenerations(sessions, root);
+
+  expect(kept.map((s) => s.sessionId)).toEqual([
+    "1c645215-4a73-4657-84c3-968a5354da40",
+    "b31459e3-169f-4c72-8e2c-fc18de7b544f",
+    "99999999-0000-0000-0000-000000000000",
   ]);
 });
