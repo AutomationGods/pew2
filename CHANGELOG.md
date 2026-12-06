@@ -38,9 +38,15 @@ Dates are the day the tag was cut.
 - **Goals are easy to find.** The home screen has a Goals button showing how
   many are running, and the side drawer lists your latest goals whichever agent
   you have picked, with New goal one tap away.
+- **Search the drawer.** A search box above the project tabs narrows both the
+  projects and the chat list. Worktree folders carry their branch name, so
+  typing a branch finds it too.
 
 ### Fixed
 
+- **A long GG Coder chat shows once.** Each time GG Coder compacted a
+  conversation it appeared as another identical row in the drawer. Only the
+  newest one is listed now.
 - **Launching a goal works with any name.** A name suggested from what you
   typed could be longer than GG Coder accepts, and the launch failed. Names now
   fit, and your computer trims one from an older phone so it launches too.

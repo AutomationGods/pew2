@@ -5,6 +5,8 @@ import {
   projectsForProvider,
   projectSourceKey,
   sessionsInProject,
+  projectsMatching,
+  sessionsMatching,
 } from "./projects";
 import type { Session } from "./useDaemon";
 
@@ -34,11 +36,7 @@ test("the daemon's list is used as announced, newest project first", () => {
 });
 
 test("a project seen only in the sessions on screen is still offered", () => {
-  const projects = projectsForProvider(
-    [],
-    [session({ id: "1", cwd: "/a/fresh" })],
-    "claude-code",
-  );
+  const projects = projectsForProvider([], [session({ id: "1", cwd: "/a/fresh" })], "claude-code");
 
   expect(projects.map((p) => p.name)).toEqual(["fresh"]);
 });
@@ -77,10 +75,7 @@ test("a project in both sources is listed once, keeping the daemon's count", () 
 });
 
 test("choosing a project keeps only its conversations", () => {
-  const sessions = [
-    session({ id: "1", cwd: "/a/pew2" }),
-    session({ id: "2", cwd: "/a/site" }),
-  ];
+  const sessions = [session({ id: "1", cwd: "/a/pew2" }), session({ id: "2", cwd: "/a/site" })];
 
   const kept = sessionsInProject(sessions, { path: "/a/pew2", name: "pew2" });
   expect(kept.map((s) => s.id)).toEqual(["1"]);
@@ -123,9 +118,7 @@ test("the memo key changes when a session introduces a new project", () => {
   const before = [session({ id: "1", cwd: "/a/pew2" })];
   const after = [...before, session({ id: "2", cwd: "/a/site" })];
 
-  expect(projectSourceKey(after, "claude-code")).not.toBe(
-    projectSourceKey(before, "claude-code"),
-  );
+  expect(projectSourceKey(after, "claude-code")).not.toBe(projectSourceKey(before, "claude-code"));
 });
 
 test("the memo key is scoped to one agent", () => {
@@ -169,4 +162,38 @@ describe("projectTabItems", () => {
     expect(items).toHaveLength(1001);
     expect(items[1000]?.path).toBe("/p/999");
   });
+});
+
+test("search narrows projects by name or path and keeps the chosen one", () => {
+  const projects = [
+    { path: "/p/pew2", name: "pew2" },
+    { path: "/p/.worktrees/pew2/gg-fix-all-20261203-0948", name: "gg-fix-all-20261203-0948" },
+    { path: "/p/storewren", name: "storewren" },
+  ];
+  expect(projectsMatching(projects, "  ").map((p) => p.name)).toEqual([
+    "pew2",
+    "gg-fix-all-20261203-0948",
+    "storewren",
+  ]);
+  expect(projectsMatching(projects, "FIX 0948").map((p) => p.name)).toEqual([
+    "gg-fix-all-20261203-0948",
+  ]);
+  expect(projectsMatching(projects, "worktrees").map((p) => p.name)).toEqual([
+    "gg-fix-all-20261203-0948",
+  ]);
+  expect(projectsMatching(projects, "wren", "/p/pew2").map((p) => p.name)).toEqual([
+    "pew2",
+    "storewren",
+  ]);
+});
+
+test("search narrows chats by title or folder", () => {
+  const rows = [
+    { id: "a", title: "Fix the failing README", cwd: "/p/storewren" },
+    { id: "b", title: "Look at pull 105", cwd: "/p/pew2" },
+    { id: "c", cwd: "/p/pew2" },
+  ];
+  expect(sessionsMatching(rows, "readme").map((r) => r.id)).toEqual(["a"]);
+  expect(sessionsMatching(rows, "pew2").map((r) => r.id)).toEqual(["b", "c"]);
+  expect(sessionsMatching(rows, "")).toBe(rows);
 });

@@ -12,6 +12,7 @@ import type { StoredAttachment } from "../attachments.js";
 import { promptBlocks, type PromptCapabilities } from "./promptBlocks.js";
 import { SESSION_HISTORY_LIMIT } from "../session-history.js";
 import { hydrateMessageCounts } from "./messageCounts.js";
+import { collapseGgCoderGenerations } from "./ggcoder-history.js";
 import { foldProjects } from "../projects.js";
 import { DETACH_CHILDREN, registerChild, terminateChild, unregisterChild } from "../children.js";
 import { desktopAskId, readDesktopState, SHARED_DESKTOP_PROVIDER } from "./sharedDesktop.js";
@@ -176,7 +177,10 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
   // awaits a promise nobody can ever fulfil — which retains the request, its
   // handler and the closure around this whole connection for the life of the
   // daemon process.
-  const pending = new Map<string, (answer: { optionId: string; answers?: DesktopAnswers } | null) => void>();
+  const pending = new Map<
+    string,
+    (answer: { optionId: string; answers?: DesktopAnswers } | null) => void
+  >();
   let permissionCounter = 0;
   // GG Coder desktop questions still open, so the desk answering one first
   // can settle the phone's copy instead of leaving a dead sheet behind.
@@ -268,9 +272,11 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
       const requestId = `perm_${++permissionCounter}`;
       // Register the resolver *before* notifying, otherwise a caller that answers
       // synchronously finds no pending entry and the agent waits forever.
-      const answered = new Promise<{ optionId: string; answers?: DesktopAnswers } | null>((resolve) => {
-        pending.set(requestId, resolve);
-      });
+      const answered = new Promise<{ optionId: string; answers?: DesktopAnswers } | null>(
+        (resolve) => {
+          pending.set(requestId, resolve);
+        },
+      );
       const sid = (ctx.params as { sessionId?: string })?.sessionId;
       const askId = sharedDesktop ? desktopAskId(ctx.params) : undefined;
       if (askId) desktopAsks.set(requestId, { askId, sessionId: sid });
@@ -503,8 +509,7 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
     // An explicit `configOptions` entry always wins: it is the current
     // protocol, so it must not be shadowed by the legacy block describing the
     // same thing.
-    const has = (category: string) =>
-      advertised.some((option) => option.category === category);
+    const has = (category: string) => advertised.some((option) => option.category === category);
     return [
       ...advertised,
       ...(has("model") ? [] : modelsAsConfigOption(created.models)),
@@ -586,20 +591,24 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
   try {
     let loadSessionId = options.loadSessionId;
     if (options.pickSession) {
-      if (!canListSessions) throw new Error(`'${provider.manifest.name}' cannot list its conversations.`);
+      if (!canListSessions)
+        throw new Error(`'${provider.manifest.name}' cannot list its conversations.`);
       const listed = (await withTimeout(
         connection.agent.request("session/list", {}),
         options.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS,
         () => new Error(`'${provider.manifest.name}' never listed its conversations.`),
       )) as { sessions?: unknown };
-      const rows = (Array.isArray(listed?.sessions) ? listed.sessions : []).flatMap((row: unknown) => {
-        const r = row as { sessionId?: unknown; cwd?: unknown } | null;
-        return typeof r?.sessionId === "string"
-          ? [{ sessionId: r.sessionId, ...(typeof r.cwd === "string" ? { cwd: r.cwd } : {}) }]
-          : [];
-      });
+      const rows = (Array.isArray(listed?.sessions) ? listed.sessions : []).flatMap(
+        (row: unknown) => {
+          const r = row as { sessionId?: unknown; cwd?: unknown } | null;
+          return typeof r?.sessionId === "string"
+            ? [{ sessionId: r.sessionId, ...(typeof r.cwd === "string" ? { cwd: r.cwd } : {}) }]
+            : [];
+        },
+      );
       loadSessionId = options.pickSession(rows);
-      if (!loadSessionId) throw new Error(`'${provider.manifest.name}' has no matching conversation.`);
+      if (!loadSessionId)
+        throw new Error(`'${provider.manifest.name}' has no matching conversation.`);
     }
     current = await withTimeout(
       openSession(
@@ -667,7 +676,7 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
       const listed = Array.isArray(result?.sessions) ? result.sessions : [];
       // ACP keeps agent-specific list data in `_meta`. Promote the one field the
       // drawer understands so it survives the typed daemon/app wire boundary.
-      const all: AgentSession[] = listed
+      const sorted: AgentSession[] = listed
         .map(({ _meta, ...session }) => {
           const messageCount = _meta?.messageCount;
           return {
@@ -682,6 +691,9 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
         // Newest first, so both the project fold and the cap below see the
         // list in the order the drawer renders it.
         .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
+      // One row per conversation: GG Coder lists every compaction generation.
+      const all =
+        provider.manifest.id === "ggcoder" ? await collapseGgCoderGenerations(sorted) : sorted;
 
       // Folded from the uncapped list deliberately: the cap below is a
       // recent-work window, and grouping *that* would offer only the projects
@@ -787,7 +799,7 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
             sessionId: current.sessionId,
             prompt: promptBlocks(text, attachments, promptCapabilities),
           }),
-    extRequest: <T,>(method: string, params: Record<string, unknown>) =>
+    extRequest: <T>(method: string, params: Record<string, unknown>) =>
       connection.agent.request<T>(method, params),
     answerAsk(requestId, result) {
       const resolve = asksPending.get(requestId);
@@ -796,8 +808,7 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
       resolve(result);
       return true;
     },
-    cancel: () =>
-      connection.agent.notify("session/cancel", { sessionId: current.sessionId }),
+    cancel: () => connection.agent.notify("session/cancel", { sessionId: current.sessionId }),
     answerPermission(requestId, optionId, answers) {
       const resolve = pending.get(requestId);
       if (!resolve) return false;
