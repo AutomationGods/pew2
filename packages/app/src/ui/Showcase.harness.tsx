@@ -18,6 +18,8 @@ import * as SplashScreen from "expo-splash-screen";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { theme } from "../theme";
+import { useAppActive } from "./useAppActive";
+import { useReducedMotion } from "./useReducedMotion";
 import type { Activity } from "../activity";
 import { ChatThread, type ChatThreadRef } from "./ChatThread";
 import { ComposerDock } from "./ComposerDock";
@@ -189,11 +191,14 @@ type Noop = () => void;
 function useThinkDemo() {
   const [thinkStep, setThinkStep] = useState(-1);
   const [thinkPicked, setThinkPicked] = useState<number>();
+  const appActive = useAppActive();
+  const reduced = useReducedMotion();
+  // Paused while the app is hidden or motion is reduced.
   useEffect(() => {
-    if (VIEW !== "think" || thinkPicked !== undefined) return;
+    if (VIEW !== "think" || thinkPicked !== undefined || !appActive || reduced) return;
     const timer = setInterval(() => setThinkStep((n) => (n + 1) % THINK_PATH.length), 1100);
     return () => clearInterval(timer);
-  }, [thinkPicked]);
+  }, [thinkPicked, appActive, reduced]);
   const pickThink = useCallback((_id: string, value: string | boolean) => {
     const at = LEVELS.indexOf(String(value));
     setTimeout(() => setThinkPicked(at), 450);
@@ -223,12 +228,15 @@ function useGoalDemo() {
 /** The `stream` view's reply, looping (pausing at the end) so the fade can be watched and captured. */
 function useStreamDemo() {
   const [streamed, setStreamed] = useState(initialStreamed(VIEW, REPLY.length));
+  const appActive = useAppActive();
+  const reduced = useReducedMotion();
+  // Paused while the app is hidden; with reduced motion the reply shows whole.
   useEffect(() => {
-    if (VIEW !== "stream") return;
+    if (VIEW !== "stream" || !appActive || reduced) return;
     const timer = setInterval(() => setStreamed((n) => nextStreamed(n, REPLY.length)), 60);
     return () => clearInterval(timer);
-  }, []);
-  return streamed;
+  }, [appActive, reduced]);
+  return reduced ? REPLY.length : streamed;
 }
 
 /**
