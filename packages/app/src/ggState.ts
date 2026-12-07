@@ -331,14 +331,6 @@ export function goalForSession(
     (session.cwd !== undefined && goal.path === session.cwd));
 }
 
-export const GOAL_STATUS_LABEL: Record<wire.GoalStatus, string> = {
-  briefing: "Briefing",
-  running: "Running",
-  paused: "Paused",
-  interrupted: "Interrupted",
-  idle: "Idle",
-};
-
 /** "just now", "5m ago", "3h ago", "2d ago". `now` injected for tests. */
 export function lastActiveLabel(ms: number, now: number = Date.now()): string {
   const diff = Math.max(0, now - ms);
