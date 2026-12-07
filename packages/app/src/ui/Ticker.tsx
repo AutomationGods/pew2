@@ -25,7 +25,17 @@ import { DotGrid } from "./stage/DotGrid";
 import { Pixel } from "./stage/Pixel";
 import { haptics } from "./haptics";
 import { useReducedMotion } from "./useReducedMotion";
-import { receiptLength, receiptParts, receiptText, revealParts, tickerLine, tickerSteps, type TickerInput } from "./tickerText";
+import { useAppActive } from "./useAppActive";
+import {
+  loopRuns,
+  receiptLength,
+  receiptParts,
+  receiptText,
+  revealParts,
+  tickerLine,
+  tickerSteps,
+  type TickerInput,
+} from "./tickerText";
 import type { TurnReceipt } from "../activity";
 import { useStatusRowHeight } from "./useStatusRowHeight";
 import { SPRING } from "../motion";
@@ -39,10 +49,19 @@ const SPEED = 40;
 
 type Props = TickerInput & { color?: string };
 
-function Marquee({ text, tone, color }: { text: string; tone: "agent" | "attention" | "dim"; color?: string }) {
+function Marquee({
+  text,
+  tone,
+  color,
+}: {
+  text: string;
+  tone: "agent" | "attention" | "dim";
+  color?: string;
+}) {
   const palette = usePalette();
   const styles = makeStyles(palette);
   const reduced = useReducedMotion();
+  const appActive = useAppActive();
   const [box, setBox] = useState(0);
   const [width, setWidth] = useState(0);
   const x = useSharedValue(0);
@@ -50,22 +69,30 @@ function Marquee({ text, tone, color }: { text: string; tone: "agent" | "attenti
   useEffect(() => {
     cancelAnimation(x);
     x.value = 0;
-    if (!overflow || reduced) return;
+    if (!overflow || !loopRuns(reduced, appActive)) return;
     const distance = width - box + theme.space(4);
     x.value = withRepeat(
       withSequence(
-        withDelay(1200, withTiming(-distance, { duration: (distance / SPEED) * 1000, easing: Easing.linear })),
+        withDelay(
+          1200,
+          withTiming(-distance, { duration: (distance / SPEED) * 1000, easing: Easing.linear }),
+        ),
         withDelay(1200, withTiming(0, { duration: 300 })),
       ),
       -1,
     );
-  }, [overflow, reduced, width, box, x, text]);
+  }, [overflow, reduced, appActive, width, box, x, text]);
   const moving = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
   return (
-    <View style={styles.marquee} onLayout={(e: LayoutChangeEvent) => setBox(e.nativeEvent.layout.width)}>
+    <View
+      style={styles.marquee}
+      onLayout={(e: LayoutChangeEvent) => setBox(e.nativeEvent.layout.width)}
+    >
       <Animated.View style={[styles.marqueeRun, moving]}>
         <View onLayout={(e: LayoutChangeEvent) => setWidth(e.nativeEvent.layout.width)}>
-          <Led tone={tone} color={tone === "agent" ? color : undefined}>{text}</Led>
+          <Led tone={tone} color={tone === "agent" ? color : undefined}>
+            {text}
+          </Led>
         </View>
       </Animated.View>
     </View>
@@ -116,7 +143,10 @@ function TickerView({ color, ...input }: Props) {
           growing that area moved the whole chat down every time the list
           opened. Absolute, so the ticker's own height never changes. */}
       <Animated.View style={[styles.drop, drop]} pointerEvents={open ? "auto" : "none"}>
-        <View style={styles.list} onLayout={(e: LayoutChangeEvent) => setListHeight(e.nativeEvent.layout.height)}>
+        <View
+          style={styles.list}
+          onLayout={(e: LayoutChangeEvent) => setListHeight(e.nativeEvent.layout.height)}
+        >
           {steps.length === 0 ? (
             <Led tone="dim">NO STEPS THIS TURN</Led>
           ) : (
@@ -133,7 +163,10 @@ function TickerView({ color, ...input }: Props) {
                     />
                   )}
                 </View>
-                <Led tone={step.state === "live" ? "agent" : "dim"} color={step.state === "live" ? color : undefined}>
+                <Led
+                  tone={step.state === "live" ? "agent" : "dim"}
+                  color={step.state === "live" ? color : undefined}
+                >
                   {step.verb}
                 </Led>
                 <View style={styles.stepTarget}>
@@ -150,51 +183,69 @@ function TickerView({ color, ...input }: Props) {
 
 export const Ticker = memo(TickerView);
 
-const makeStyles = themedStyles((p: Palette) => StyleSheet.create({
-  strip: {
-    height: STRIP,
-    marginHorizontal: theme.gutter,
-    marginBottom: theme.space(2),
-    borderRadius: STRIP / 2,
-    overflow: "hidden",
-    backgroundColor: p.stage.strip,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.space(2),
-    paddingLeft: theme.space(1),
-    paddingRight: theme.space(3),
-  },
-  // The globe fills ~60% of its box; overhang instead of growing the strip.
-  pew: { marginVertical: -(PEW - STRIP) / 2 - 2 },
-  marquee: { flex: 1, overflow: "hidden" },
-  // Wide enough that the measured child keeps its natural one-line width.
-  marqueeRun: { flexDirection: "row", width: 4000 },
-  // Directly under the strip, over whatever is beneath it, on the canvas
-  // colour with the strip's own rounding so it reads as the strip unfolding.
-  drop: {
-    position: "absolute",
-    top: STRIP,
-    left: theme.gutter,
-    right: theme.gutter,
-    zIndex: 10,
-    overflow: "hidden",
-    backgroundColor: p.stage.strip,
-    borderBottomLeftRadius: theme.radius.lg,
-    borderBottomRightRadius: theme.radius.lg,
-    shadowColor: "#000",
-    shadowOpacity: 0.5,
-    shadowRadius: 16,
-    shadowOffset: { width: 0, height: 10 },
-  },
-  list: { position: "absolute", left: 0, right: 0, top: 0, gap: theme.space(2), paddingHorizontal: theme.space(3), paddingTop: theme.space(3), paddingBottom: theme.space(3) },
-  step: { flexDirection: "row", alignItems: "center", gap: theme.space(2) },
-  stepMark: { width: 16, alignItems: "center" },
-  stepTarget: { flex: 1 },
-  // On the thread's rail like the replies above it: the list's footer spans
-  // the full width, so the row carries the gutter itself (the receipt it
-  // replaced did too; without it the LED line ran off the left edge).
-  receipt: { marginTop: theme.space(5), paddingHorizontal: theme.gutter, flexDirection: "row", alignItems: "center", gap: theme.space(2), overflow: "hidden" },
-}));
+const makeStyles = themedStyles((p: Palette) =>
+  StyleSheet.create({
+    strip: {
+      height: STRIP,
+      marginHorizontal: theme.gutter,
+      marginBottom: theme.space(2),
+      borderRadius: STRIP / 2,
+      overflow: "hidden",
+      backgroundColor: p.stage.strip,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(2),
+      paddingLeft: theme.space(1),
+      paddingRight: theme.space(3),
+    },
+    // The globe fills ~60% of its box; overhang instead of growing the strip.
+    pew: { marginVertical: -(PEW - STRIP) / 2 - 2 },
+    marquee: { flex: 1, overflow: "hidden" },
+    // Wide enough that the measured child keeps its natural one-line width.
+    marqueeRun: { flexDirection: "row", width: 4000 },
+    // Directly under the strip, over whatever is beneath it, on the canvas
+    // colour with the strip's own rounding so it reads as the strip unfolding.
+    drop: {
+      position: "absolute",
+      top: STRIP,
+      left: theme.gutter,
+      right: theme.gutter,
+      zIndex: 10,
+      overflow: "hidden",
+      backgroundColor: p.stage.strip,
+      borderBottomLeftRadius: theme.radius.lg,
+      borderBottomRightRadius: theme.radius.lg,
+      shadowColor: "#000",
+      shadowOpacity: 0.5,
+      shadowRadius: 16,
+      shadowOffset: { width: 0, height: 10 },
+    },
+    list: {
+      position: "absolute",
+      left: 0,
+      right: 0,
+      top: 0,
+      gap: theme.space(2),
+      paddingHorizontal: theme.space(3),
+      paddingTop: theme.space(3),
+      paddingBottom: theme.space(3),
+    },
+    step: { flexDirection: "row", alignItems: "center", gap: theme.space(2) },
+    stepMark: { width: 16, alignItems: "center" },
+    stepTarget: { flex: 1 },
+    // On the thread's rail like the replies above it: the list's footer spans
+    // the full width, so the row carries the gutter itself (the receipt it
+    // replaced did too; without it the LED line ran off the left edge).
+    receipt: {
+      marginTop: theme.space(5),
+      paddingHorizontal: theme.gutter,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(2),
+      overflow: "hidden",
+    },
+  }),
+);
 
 /** Per character of the receipt's type-on. */
 const TYPE_MS = 28;
@@ -207,13 +258,14 @@ function LedReceiptView({ receipt }: { receipt: TurnReceipt }) {
   const height = useStatusRowHeight();
   const parts = useMemo(() => receiptParts(receipt), [receipt]);
   const total = receiptLength(parts);
+  const appActive = useAppActive();
   const [shown, setShown] = useState(reduced ? total : 0);
   useEffect(() => {
-    if (reduced) {
-      setShown(total);
-      return;
-    }
-    setShown(0);
+    setShown(reduced ? total : 0);
+  }, [parts, total, reduced]);
+  // Paused while the app is hidden, and resumed from where it stopped.
+  useEffect(() => {
+    if (!loopRuns(reduced, appActive)) return;
     const timer = setInterval(() => {
       setShown((n) => {
         if (n + 1 >= total) clearInterval(timer);
@@ -221,11 +273,13 @@ function LedReceiptView({ receipt }: { receipt: TurnReceipt }) {
       });
     }, TYPE_MS);
     return () => clearInterval(timer);
-  }, [parts, total, reduced]);
+  }, [parts, total, reduced, appActive]);
   return (
     <View style={[styles.receipt, { height }]} accessible accessibilityLabel={receiptText(receipt)}>
       {revealParts(parts, shown).map((part, i) => (
-        <Led key={i} tone={part.tone}>{part.text}</Led>
+        <Led key={i} tone={part.tone}>
+          {part.text}
+        </Led>
       ))}
     </View>
   );
