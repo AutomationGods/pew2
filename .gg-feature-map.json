@@ -37,7 +37,8 @@
     "packages/app/src/ui/ConnectionSheet.tsx",
     "packages/app/src/ui/StatusPill.tsx",
     "packages/app/src/statusPill.ts",
-    "packages/app/src/ui/QueuedStrip.tsx"
+    "packages/app/src/ui/QueuedStrip.tsx",
+    "packages/app/src/useLiveDaemon.ts"
    ],
    "links": [
     "pairing"
@@ -77,12 +78,16 @@
     "packages/app/src/smoothText.ts",
     "packages/app/src/activity.ts",
     "packages/app/src/retryPrompt.ts",
-    "packages/app/src/errorDedup.ts"
+    "packages/app/src/errorDedup.ts",
+    "packages/app/src/ui/PaneBody.tsx",
+    "packages/app/src/useThreadLayout.ts",
+    "packages/app/src/scrollRail.ts"
    ],
    "links": [
     "composer",
     "approvals",
-    "images"
+    "images",
+    "activity-ticker"
    ]
   },
   {
@@ -102,7 +107,10 @@
     "packages/app/src/composerState.ts",
     "packages/app/src/slashCommands.ts",
     "packages/app/src/transcription.ts",
-    "packages/app/src/dockHeight.ts"
+    "packages/app/src/dockHeight.ts",
+    "packages/app/src/useSendFlow.ts",
+    "packages/app/src/ui/PaneDock.tsx",
+    "packages/app/src/settledHeight.ts"
    ],
    "links": [
     "connection",
@@ -171,10 +179,28 @@
     "packages/app/src/ui/ConfigPicker.tsx",
     "packages/app/src/ui/configSlots.ts",
     "packages/app/src/ui/pickerLayout.ts",
-    "packages/app/src/configTruth.ts"
+    "packages/app/src/configTruth.ts",
+    "packages/app/src/useComposerControls.ts"
    ],
    "links": [
     "composer"
+   ]
+  },
+  {
+   "id": "activity-ticker",
+   "name": "Activity Ticker",
+   "area": "Phone App",
+   "say": "Shows what the agent is doing right now in a strip under the title, and drops down this turn's steps on tap.",
+   "files": [
+    "packages/app/src/ui/Ticker.tsx",
+    "packages/app/src/ui/tickerText.ts",
+    "packages/app/src/ui/ScreenTopBar.tsx",
+    "packages/app/src/ui/ShimmerText.tsx",
+    "packages/app/src/topBarPolicy.ts"
+   ],
+   "links": [
+    "chat-transcript",
+    "goals"
    ]
   },
   {
@@ -234,7 +260,9 @@
     "packages/app/src/restoreState.ts",
     "packages/app/src/workspaceLabel.ts",
     "packages/app/src/lastKnown.ts",
-    "packages/app/src/lastKnownStore.ts"
+    "packages/app/src/lastKnownStore.ts",
+    "packages/app/src/ui/DrawerLayer.tsx",
+    "packages/app/src/useConversationActions.ts"
    ],
    "links": [
     "new-chat",
@@ -270,7 +298,8 @@
     "packages/app/src/launchFx.ts",
     "packages/app/src/thinkFx.ts",
     "packages/app/src/activityOrb.ts",
-    "packages/app/src/pew/"
+    "packages/app/src/pew/",
+    "packages/app/src/useHomeState.ts"
    ],
    "links": [
     "agents",
@@ -295,7 +324,8 @@
     "packages/app/src/useGoalControls.ts",
     "packages/app/src/ggState.ts",
     "packages/app/src/ggReview.ts",
-    "packages/app/src/kenLine.ts"
+    "packages/app/src/kenLine.ts",
+    "packages/app/src/folderPickerPolicy.ts"
    ],
    "links": [
     "daemon-goals",
@@ -398,7 +428,8 @@
     "packages/daemon/src/images.ts",
     "packages/daemon/src/session-prefs.ts",
     "packages/daemon/src/config-prefs.ts",
-    "packages/daemon/src/commands/"
+    "packages/daemon/src/commands/",
+    "packages/daemon/src/atomic-file.ts"
    ],
    "links": [
     "connection",
@@ -555,7 +586,8 @@
     "packages/protocol/src/channel.ts",
     "packages/protocol/src/wire.ts",
     "packages/protocol/src/record.ts",
-    "packages/protocol/src/notice.ts"
+    "packages/protocol/src/notice.ts",
+    "packages/relay/src/relay-check.mjs"
    ],
    "links": [
     "connection",
