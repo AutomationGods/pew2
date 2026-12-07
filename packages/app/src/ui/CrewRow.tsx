@@ -13,6 +13,8 @@ import { Led } from "./stage/Led";
 import { PressScale } from "./stage/PressScale";
 import Reanimated, { FadeIn, FadeOut, LinearTransition, ZoomIn, ZoomOut } from "react-native-reanimated";
 import { useReducedMotion } from "./useReducedMotion";
+import { useAppActive } from "./useAppActive";
+import { crewClock } from "./crewClock";
 import { EASE_OUT } from "./motion/ease";
 import { SPRING } from "../motion";
 import { usePalette } from "./appearance";
@@ -41,14 +43,20 @@ export function CrewRow({ workers: all, onPressWorker }: CrewRowProps) {
   const [selected, setSelected] = useState<string | undefined>();
   const [now, setNow] = useState(() => Date.now());
   const reduce = useReducedMotion();
+  const appActive = useAppActive();
   const picked = workers.find((w) => w.id === selected);
 
-  // Tick the tip's clock only while it shows a live worker.
+  // Tick the tip's clock only while it shows a live worker on screen. With
+  // reduced motion it reads the clock once (on opening, or on coming back)
+  // rather than counting every second.
+  const clock = crewClock({ showingLive: picked !== undefined && isLive(picked), appActive, reduced: reduce });
   useEffect(() => {
-    if (!picked || !isLive(picked)) return;
+    if (clock === "off") return;
+    setNow(Date.now());
+    if (clock === "snapshot") return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [picked]);
+  }, [picked, clock]);
 
   const tip = picked
     ? [picked.agent ?? "worker", picked.activity ?? picked.error ?? picked.state, elapsedLabel(workerElapsed(picked, now))]
