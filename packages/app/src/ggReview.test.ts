@@ -68,3 +68,47 @@ test("Ken rows keep their own role and never coalesce", async () => {
   applyChunk(turns, "s:2", capped);
   expect(turns.map((t) => t.ken?.phase)).toEqual(["done", "capped"]);
 });
+
+describe("readGgEvent paths", () => {
+  test("not an object, or not one of ours", () => {
+    expect(readGgEvent(null)).toBeUndefined();
+    expect(readGgEvent("plan_decision")).toBeUndefined();
+    expect(readGgEvent({ kind: "other" })).toBeUndefined();
+    expect(readGgEvent({ kind: "toString" })).toBeUndefined();
+    expect(readGgEvent({})).toBeUndefined();
+  });
+  test("plan decisions", () => {
+    expect(readGgEvent({ kind: "plan_decision", action: "accept" })).toEqual({ role: "note", text: "Plan accepted" });
+    expect(readGgEvent({ kind: "plan_decision", action: "reject" })).toEqual({ role: "note", text: "Plan rejected" });
+    expect(readGgEvent({ kind: "plan_decision", action: "feedback", feedback: "  tighter  " })?.text).toBe(
+      "Plan feedback: tighter",
+    );
+    expect(readGgEvent({ kind: "plan_decision", action: "feedback", feedback: "   " })?.text).toBe("Plan feedback");
+    expect(readGgEvent({ kind: "plan_decision", action: "feedback", feedback: 3 })?.text).toBe("Plan feedback");
+    expect(readGgEvent({ kind: "plan_decision", action: "other" })).toBeUndefined();
+    expect(readGgEvent({ kind: "plan_decision", action: "toString" })).toBeUndefined();
+  });
+  test("plan accepted, with and without steps", () => {
+    expect(readGgEvent({ kind: "plan_accepted", planTotal: 1 })?.text).toBe("Plan accepted · fresh context · 1 step");
+    expect(readGgEvent({ kind: "plan_accepted", planTotal: 0 })?.text).toBe("Plan accepted · fresh context");
+    expect(readGgEvent({ kind: "plan_accepted", planTotal: Number.NaN })?.text).toBe("Plan accepted · fresh context");
+    expect(readGgEvent({ kind: "plan_accepted", planTotal: "3" })?.text).toBe("Plan accepted · fresh context");
+    expect(readGgEvent({ kind: "plan_accepted" })).toEqual({ role: "note", text: "Plan accepted · fresh context" });
+  });
+  test("autopilot needs a phase with something to say", () => {
+    expect(readGgEvent({ kind: "autopilot" })).toBeUndefined();
+    expect(readGgEvent({ kind: "autopilot", phase: 2 })).toBeUndefined();
+    expect(readGgEvent({ kind: "autopilot", phase: "unknown" })).toBeUndefined();
+    expect(readGgEvent({ kind: "autopilot", phase: "capped" })).toEqual({
+      role: "ken",
+      text: "That's enough rounds from me — over to you.",
+      ken: { phase: "capped" },
+    });
+    expect(readGgEvent({ kind: "autopilot", phase: "done", round: 3 })).toEqual({
+      role: "ken",
+      text: "All clear — that's done.",
+      ken: { phase: "done", round: 3 },
+    });
+    expect(readGgEvent({ kind: "autopilot", phase: "done", round: "3" })?.ken).toEqual({ phase: "done" });
+  });
+});
