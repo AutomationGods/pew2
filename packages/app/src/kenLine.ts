@@ -5,7 +5,7 @@
  * needed for one line in a header). Expo-free.
  */
 
-export const KEN_FACES = [
+const KEN_FACES = [
   "neutral",
   "happy",
   "excited",
@@ -25,7 +25,7 @@ export interface KenSaying {
 }
 
 /** The most characters a line may have (three short lines). */
-export const KEN_LINE_MAX = 140;
+const KEN_LINE_MAX = 140;
 
 const FACE_SET: ReadonlySet<string> = new Set(KEN_FACES);
 
@@ -58,7 +58,7 @@ function spokenLine(faceName: string | undefined, words: string | undefined): Ke
 }
 
 /** The message as the chat shows it. */
-export function stripKenLine(text: string): string {
+function stripKenLine(text: string): string {
   return splitKenLine(text).body;
 }
 

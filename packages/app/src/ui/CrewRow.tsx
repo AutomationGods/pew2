@@ -30,7 +30,7 @@ const isLive = (w: GoalWorker) => w.state === "starting" || w.state === "running
  * leaves the row (with an exit animation) instead of lingering on screen for
  * the rest of the goal; the row itself is gone when nobody is working.
  */
-export function liveWorkers(workers: readonly GoalWorker[]): GoalWorker[] {
+function liveWorkers(workers: readonly GoalWorker[]): GoalWorker[] {
   return workers.filter(isLive);
 }
 
