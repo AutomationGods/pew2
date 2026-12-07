@@ -15,6 +15,182 @@ import { Ticker } from "./Ticker";
 import { CrewRow } from "./CrewRow";
 import { CanvasCover } from "./CanvasCover";
 import { usePalette } from "./appearance";
+import {
+  callLabel,
+  crewState,
+  goalToggle,
+  isOffline,
+  navAction,
+  showsTicker,
+  STATUS_DOT,
+  tickerNeeds,
+} from "../topBarPolicy";
+
+type Daemon = ReturnType<typeof useDaemon>;
+type Goals = ReturnType<typeof useGoalControls>;
+type Styles = ReturnType<typeof makeAppStyles>;
+type Palette = ReturnType<typeof usePalette>;
+
+/** The menu button, with the connection state as a dot on it. */
+function MenuButton({
+  daemon,
+  inGoal,
+  setMenuOpen,
+  styles,
+  palette,
+}: {
+  daemon: Daemon;
+  inGoal: boolean;
+  setMenuOpen: Dispatch<SetStateAction<boolean>>;
+  styles: Styles;
+  palette: Palette;
+}) {
+  const dot = STATUS_DOT[daemon.status];
+  return (
+    <View style={inGoal && [styles.navActionsGoal, styles.navLeadGoal]}>
+      <CircleButton label={`Open menu. Daemon ${daemon.status}.`} onPress={() => setMenuOpen(true)}>
+        <DotGlyph name="menu" size={16} />
+      </CircleButton>
+      {/* Connection state as a dot on the menu button: always visible, but
+          it never competes with the model name for space. */}
+      {dot && <View style={[styles.statusDot, { backgroundColor: palette.color[dot] }]} />}
+    </View>
+  );
+}
+
+/**
+ * A goal is one long conversation, so there is no "new conversation" here:
+ * its two controls take the spot instead of a card over the thread.
+ */
+function GoalControls({ goals }: { goals: Goals }) {
+  const { goalPaused, goalId, resumeGoal, pauseGoal, openGoalSettings } = goals;
+  const toggle = goalToggle(goalPaused);
+  const onToggle = toggle.action === "resume" ? resumeGoal : pauseGoal;
+  return (
+    <>
+      <CircleButton label={toggle.label} disabled={!goalId} onPress={onToggle}>
+        <DotGlyph name={toggle.glyph} size={14} />
+      </CircleButton>
+      <CircleButton label="Goal settings" disabled={!goalId} onPress={openGoalSettings}>
+        <DotGlyph name="gear" size={16} />
+      </CircleButton>
+    </>
+  );
+}
+
+/**
+ * Asks where, rather than starting one immediately: the old behaviour always
+ * landed wherever the agent happened to be, which is the wrong project as
+ * often as the right one and was unfixable from the phone.
+ */
+function NewChatButton({ setNewChatOpen }: { setNewChatOpen: Dispatch<SetStateAction<boolean>> }) {
+  return (
+    <CircleButton label="New conversation" onPress={() => setNewChatOpen(true)}>
+      <DotGlyph name="compose" size={16} />
+    </CircleButton>
+  );
+}
+
+/** Live voice: talk to pew2 about this conversation, or everything. */
+function CallButton({
+  daemon,
+  onStartCall,
+  palette,
+}: {
+  daemon: Daemon;
+  onStartCall: () => void;
+  palette: Palette;
+}) {
+  return (
+    <CircleButton
+      label={callLabel(daemon.sessionId)}
+      disabled={daemon.status !== "online"}
+      onPress={onStartCall}
+    >
+      <Ionicons name="call-outline" size={17} color={palette.color.glyph} />
+    </CircleButton>
+  );
+}
+
+/** The controls to the right of the title. */
+function NavActions({
+  daemon,
+  goals,
+  inThread,
+  setNewChatOpen,
+  voiceAvailable,
+  onStartCall,
+  styles,
+  palette,
+}: {
+  daemon: Daemon;
+  goals: Goals;
+  inThread: boolean;
+  setNewChatOpen: Dispatch<SetStateAction<boolean>>;
+  voiceAvailable: boolean;
+  onStartCall: () => void;
+  styles: Styles;
+  palette: Palette;
+}) {
+  const action = navAction(goals.inGoal, inThread);
+  return (
+    <View style={[styles.navAction, goals.inGoal && styles.navActionsGoal]}>
+      {action === "goal" && <GoalControls goals={goals} />}
+      {action === "new" && <NewChatButton setNewChatOpen={setNewChatOpen} />}
+      {voiceAvailable && <CallButton daemon={daemon} onStartCall={onStartCall} palette={palette} />}
+    </View>
+  );
+}
+
+/**
+ * The ticker under the title. Not while a chat is reopening: that screen is
+ * Pew alone, centred, and the ticker fades in with the messages once loaded.
+ */
+function TickerLine({
+  daemon,
+  goals,
+  inThread,
+  holdingRestore,
+  active,
+}: {
+  daemon: Daemon;
+  goals: Goals;
+  inThread: boolean;
+  holdingRestore: boolean;
+  active: Provider | undefined;
+}) {
+  const shown = showsTicker({
+    inThread,
+    restoring: Boolean(daemon.restoreTarget),
+    loadingSession: daemon.loadingSession,
+    turnCount: daemon.turns.length,
+    holdingRestore,
+  });
+  if (!shown) return null;
+  return (
+    <Ticker
+      color={active?.color}
+      working={daemon.busy && !daemon.loadingSession}
+      activity={daemon.activity}
+      needs={tickerNeeds(daemon.permission, Boolean(goals.askHere))}
+      offline={isOffline(daemon.status, daemon.unreachable)}
+      project={daemon.workspace?.folder}
+      changes={daemon.workspace?.uncommitted}
+      say={goals.kenSays?.text}
+    />
+  );
+}
+
+/**
+ * A goal's crew: one slidable row of its workers under the ticker, each its
+ * own Pew in its role colour. Inside the measured overlay, so the thread
+ * starts below it.
+ */
+function CrewLine({ daemon, goals }: { daemon: Daemon; goals: Goals }) {
+  const state = crewState(goals.inGoal, goals.goalState, Boolean(daemon.restoreTarget));
+  if (!state) return null;
+  return <CrewRow workers={state.workers} />;
+}
 
 export function ScreenTopBar({
   daemon,
@@ -31,8 +207,8 @@ export function ScreenTopBar({
   voiceAvailable,
   onStartCall,
 }: {
-  daemon: ReturnType<typeof useDaemon>;
-  goals: ReturnType<typeof useGoalControls>;
+  daemon: Daemon;
+  goals: Goals;
   insets: EdgeInsets;
   navHeight: number;
   setNavHeight: Dispatch<SetStateAction<number>>;
@@ -48,7 +224,6 @@ export function ScreenTopBar({
 }) {
   const palette = usePalette();
   const styles = makeAppStyles(palette);
-  const { inGoal, goalPaused, goalId, resumeGoal, pauseGoal, openGoalSettings, askHere, kenSays, goalState } = goals;
   return (
     <>
       {/* Absolute over the thread: messages scroll beneath the nav and fade
@@ -58,95 +233,42 @@ export function ScreenTopBar({
         style={[styles.topBarOverlay, { top: insets.top }]}
         onLayout={(e) => setNavHeight(e.nativeEvent.layout.height)}
       >
-      <View style={styles.topBar}>
-        <View style={inGoal && [styles.navActionsGoal, styles.navLeadGoal]}>
-          <CircleButton
-            label={`Open menu. Daemon ${daemon.status}.`}
-            onPress={() => setMenuOpen(true)}
+        <View style={styles.topBar}>
+          <MenuButton
+            daemon={daemon}
+            inGoal={goals.inGoal}
+            setMenuOpen={setMenuOpen}
+            styles={styles}
+            palette={palette}
+          />
+          <Text
+            style={styles.sessionTitle}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+            accessibilityRole="header"
+            accessibilityLabel={sessionTitle}
           >
-            <DotGlyph name="menu" size={16} />
-          </CircleButton>
-          {/* Connection state as a dot on the menu button: always visible, but
-              it never competes with the model name for space. */}
-          {daemon.status !== "online" && (
-            <View
-              style={[
-                styles.statusDot,
-                {
-                  backgroundColor:
-                    daemon.status === "connecting"
-                      ? palette.color.accent
-                      : palette.color.danger,
-                },
-              ]}
-            />
-          )}
+            {sessionTitle}
+          </Text>
+          <NavActions
+            daemon={daemon}
+            goals={goals}
+            inThread={inThread}
+            setNewChatOpen={setNewChatOpen}
+            voiceAvailable={voiceAvailable}
+            onStartCall={onStartCall}
+            styles={styles}
+            palette={palette}
+          />
         </View>
-
-        <Text
-          style={styles.sessionTitle}
-          numberOfLines={1}
-          ellipsizeMode="tail"
-          accessibilityRole="header"
-          accessibilityLabel={sessionTitle}
-        >
-          {sessionTitle}
-        </Text>
-
-        <View style={[styles.navAction, inGoal && styles.navActionsGoal]}>
-        {inGoal ? (
-          // A goal is one long conversation, so there is no "new conversation"
-          // here: its two controls take the spot instead of a card over the thread.
-          <>
-            <CircleButton
-              label={goalPaused ? "Resume goal" : "Pause goal"}
-              disabled={!goalId}
-              onPress={goalPaused ? resumeGoal : pauseGoal}
-            >
-              <DotGlyph name={goalPaused ? "play" : "pause"} size={14} />
-            </CircleButton>
-            <CircleButton label="Goal settings" disabled={!goalId} onPress={openGoalSettings}>
-              <DotGlyph name="gear" size={16} />
-            </CircleButton>
-          </>
-        ) : inThread && (
-          // Asks where, rather than starting one immediately: the old behaviour
-          // always landed wherever the agent happened to be, which is the wrong
-          // project as often as the right one and was unfixable from the phone.
-          <CircleButton label="New conversation" onPress={() => setNewChatOpen(true)}>
-            <DotGlyph name="compose" size={16} />
-          </CircleButton>
-        )}
-        {voiceAvailable && (
-          // Live voice: talk to pew2 about this conversation, or everything.
-          <CircleButton
-            label={daemon.sessionId ? "Talk to pew2 about this conversation" : "Talk to pew2"}
-            disabled={daemon.status !== "online"}
-            onPress={onStartCall}
-          >
-            <Ionicons name="call-outline" size={17} color={palette.color.glyph} />
-          </CircleButton>
-        )}
-        </View>
-      </View>
-      {/* Not while a chat is reopening: that screen is Pew alone, centred,
-          and the ticker fades in with the messages once they've loaded. */}
-      {(inThread || daemon.restoreTarget) && !(daemon.restoreTarget && daemon.loadingSession && (daemon.turns.length === 0 || holdingRestore)) && (
-        <Ticker
-          color={active?.color}
-          working={daemon.busy && !daemon.loadingSession}
-          activity={daemon.activity}
-          needs={daemon.permission ? daemon.permission.title : askHere ? "Question" : undefined}
-          offline={daemon.status !== "online" || Boolean(daemon.unreachable)}
-          project={daemon.workspace?.folder}
-          changes={daemon.workspace?.uncommitted}
-          say={kenSays?.text}
+        <TickerLine
+          daemon={daemon}
+          goals={goals}
+          inThread={inThread}
+          holdingRestore={holdingRestore}
+          active={active}
         />
-      )}
-      {/* A goal's crew: one slidable row of its workers under the ticker, each
-          its own Pew in its role colour. Inside the measured overlay, so the
-          thread starts below it. */}
-      {inGoal && goalState && !daemon.restoreTarget && <CrewRow workers={goalState.workers} />}
+        <CrewLine daemon={daemon} goals={goals} />
       </View>
 
       {/* Frosted cover for the nav zone only — it ends exactly at the nav's
