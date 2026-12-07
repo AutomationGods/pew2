@@ -10,7 +10,7 @@
  *
  *   EXPO_PUBLIC_HARNESS=Showcase EXPO_PUBLIC_SHOWCASE=chat npx expo start
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
 import { StyleSheet, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
@@ -31,6 +31,15 @@ import type { ConfigOption } from "../useDaemon";
 import type { AskRequest } from "../askUser";
 import type { GoalResult, GoalSummary } from "../ggState";
 import type { Turn } from "../useDaemon";
+import {
+  initialStreamed,
+  nextStreamed,
+  showsReviewStrips,
+  streamedText,
+  thinkLevel,
+  transcriptFor,
+  type ShowcaseTranscript,
+} from "./showcasePolicy";
 
 const VIEW = process.env.EXPO_PUBLIC_SHOWCASE ?? "chat";
 
@@ -49,12 +58,34 @@ const TURNS: Turn[] = [
 
 /** The `review` view: Autopilot, plan markers and the plan sheet. */
 const REVIEW_TURNS: Turn[] = [
-  { id: "r-u1", role: "user", text: "Add a /health endpoint to the relay and cover it with a test." },
+  {
+    id: "r-u1",
+    role: "user",
+    text: "Add a /health endpoint to the relay and cover it with a test.",
+  },
   { id: "r-n1", role: "note", text: "Plan accepted · fresh context · 3 steps" },
-  { id: "r-a1", role: "agent", text: "Added `GET /health` in `relay/src/index.ts` and a test in `admission.test.ts`. All 1,296 tests pass." },
-  { id: "r-k1", role: "ken", text: "The endpoint has no test for the not-paired case. Add one, then run the relay tests.", ken: { phase: "prompted", round: 1 } },
-  { id: "r-a2", role: "agent", text: "Added the unpaired case; `bun test packages/relay` passes (8 tests)." },
-  { id: "r-k2", role: "ken", text: "Looks done: endpoint, both cases tested, suite green.", ken: { phase: "done" } },
+  {
+    id: "r-a1",
+    role: "agent",
+    text: "Added `GET /health` in `relay/src/index.ts` and a test in `admission.test.ts`. All 1,296 tests pass.",
+  },
+  {
+    id: "r-k1",
+    role: "ken",
+    text: "The endpoint has no test for the not-paired case. Add one, then run the relay tests.",
+    ken: { phase: "prompted", round: 1 },
+  },
+  {
+    id: "r-a2",
+    role: "agent",
+    text: "Added the unpaired case; `bun test packages/relay` passes (8 tests).",
+  },
+  {
+    id: "r-k2",
+    role: "ken",
+    text: "Looks done: endpoint, both cases tested, suite green.",
+    ken: { phase: "done" },
+  },
 ];
 
 const PLAN = {
@@ -72,10 +103,18 @@ const ASK: AskRequest = {
     {
       id: "store",
       kind: "choice",
-      question: "Where should the queued messages live while the phone is offline and the daemon restarts in between?",
+      question:
+        "Where should the queued messages live while the phone is offline and the daemon restarts in between?",
       options: [
-        { label: "In the daemon's session log, replayed to every client that reconnects", hint: "Survives a restart and shows on the desktop too.", recommended: true },
-        { label: "Only on the phone, in the outbox, until the socket is back", hint: "Simplest, but the desktop never sees them." },
+        {
+          label: "In the daemon's session log, replayed to every client that reconnects",
+          hint: "Survives a restart and shows on the desktop too.",
+          recommended: true,
+        },
+        {
+          label: "Only on the phone, in the outbox, until the socket is back",
+          hint: "Simplest, but the desktop never sees them.",
+        },
         { label: "Both, deduplicated by message id when they meet" },
       ],
     },
@@ -94,8 +133,25 @@ const ASK: AskRequest = {
 
 const LEVELS = ["off", "low", "medium", "high", "max"];
 const thinkOptions = (level: number): ConfigOption[] => [
-  { id: "model", name: "Model", category: "model", type: "select", currentValue: "opus", options: [{ value: "opus", name: "Claude Opus 4.5" }, { value: "sonnet", name: "Claude Sonnet 4.5" }] },
-  { id: "thinking", name: "Thinking", category: "thought_level", type: "select", currentValue: LEVELS[level]!, options: LEVELS.map((v) => ({ value: v, name: v[0]!.toUpperCase() + v.slice(1) })) },
+  {
+    id: "model",
+    name: "Model",
+    category: "model",
+    type: "select",
+    currentValue: "opus",
+    options: [
+      { value: "opus", name: "Claude Opus 4.5" },
+      { value: "sonnet", name: "Claude Sonnet 4.5" },
+    ],
+  },
+  {
+    id: "thinking",
+    name: "Thinking",
+    category: "thought_level",
+    type: "select",
+    currentValue: LEVELS[level]!,
+    options: LEVELS.map((v) => ({ value: v, name: v[0]!.toUpperCase() + v.slice(1) })),
+  },
 ];
 /** Up to the top, then back down: 1 2 3 4 3 2 1 0 … */
 const THINK_PATH = [1, 2, 3, 4, 4, 3, 2, 1, 0, 0];
@@ -114,21 +170,24 @@ const DEMO_GOAL: GoalSummary = {
 const WORKING: Activity = {
   startedAt: 0,
   speaking: false,
-  tools: [{ id: "t1", title: "Running bun run packages/daemon/src/server.ts", kind: "execute", status: "in_progress" }],
+  tools: [
+    {
+      id: "t1",
+      title: "Running bun run packages/daemon/src/server.ts",
+      kind: "execute",
+      status: "in_progress",
+    },
+  ],
 };
 
-function Screen() {
-  const insets = useSafeAreaInsets();
-  const list = useRef<ChatThreadRef>(null);
-  const noop = useCallback(() => {}, []);
-  const send = useCallback(() => true, []);
-  const [streamed, setStreamed] = useState(VIEW === "stream" ? 0 : REPLY.length);
-  // The `goal` view's launch: a create answered after a short wait, then the
-  // goal's conversation behind the sheet, "Starting" as in the app.
-  const [goalOpen, setGoalOpen] = useState(true);
+type Noop = () => void;
+
+/**
+ * The `think` view's automatic run. A tap takes over from it, answered after a
+ * realistic delay (the agent's round trip), so the dial's own instant response shows.
+ */
+function useThinkDemo() {
   const [thinkStep, setThinkStep] = useState(-1);
-  // A tap takes over from the automatic run, answered after a realistic delay
-  // (the agent's round trip), so the dial's own instant response shows.
   const [thinkPicked, setThinkPicked] = useState<number>();
   useEffect(() => {
     if (VIEW !== "think" || thinkPicked !== undefined) return;
@@ -139,39 +198,142 @@ function Screen() {
     const at = LEVELS.indexOf(String(value));
     setTimeout(() => setThinkPicked(at), 450);
   }, []);
+  return { level: thinkLevel(thinkPicked, thinkStep, THINK_PATH), pickThink };
+}
+
+/**
+ * The `goal` view's launch: a create answered after a short wait, then the
+ * goal's conversation behind the sheet, "Starting" as in the app.
+ */
+function useGoalDemo() {
+  const [goalOpen, setGoalOpen] = useState(true);
   const [goalStarted, setGoalStarted] = useState(false);
   const [goalResults, setGoalResults] = useState<Record<string, GoalResult>>({});
   const createGoal = useCallback(() => {
-    setTimeout(() => setGoalResults({ g1: { t: "goal.result", requestId: "g1", ok: true, goal: DEMO_GOAL } }), 700);
+    setTimeout(
+      () =>
+        setGoalResults({ g1: { t: "goal.result", requestId: "g1", ok: true, goal: DEMO_GOAL } }),
+      700,
+    );
     return "g1";
   }, []);
+  return { goalOpen, setGoalOpen, goalStarted, setGoalStarted, goalResults, createGoal };
+}
 
+/** The `stream` view's reply, looping (pausing at the end) so the fade can be watched and captured. */
+function useStreamDemo() {
+  const [streamed, setStreamed] = useState(initialStreamed(VIEW, REPLY.length));
   useEffect(() => {
     if (VIEW !== "stream") return;
-    // Loops (pausing at the end) so the fade can be watched and captured.
-    const timer = setInterval(() => setStreamed((n) => (n >= REPLY.length + 40 ? 0 : n + 6)), 60);
+    const timer = setInterval(() => setStreamed((n) => nextStreamed(n, REPLY.length)), 60);
     return () => clearInterval(timer);
   }, []);
+  return streamed;
+}
 
-  // `EXPO_PUBLIC_SHOWCASE_TOP=1`: jump to the very top after layout, which is
-  // where any slack above a short thread would show as a blank band.
+/**
+ * `EXPO_PUBLIC_SHOWCASE_TOP=1`: jump to the very top after layout, which is
+ * where any slack above a short thread would show as a blank band.
+ */
+function useScrollToTopOnce(list: RefObject<ChatThreadRef | null>) {
   useEffect(() => {
     if (process.env.EXPO_PUBLIC_SHOWCASE_TOP !== "1") return;
     const timer = setTimeout(() => {
       list.current?.scrollToOffset({ offset: 0, animated: false });
     }, 2500);
     return () => clearTimeout(timer);
-  }, []);
+  }, [list]);
+}
+
+const TRANSCRIPT_TURNS: Record<Exclude<ShowcaseTranscript, "stream">, Turn[]> = {
+  review: REVIEW_TURNS,
+  chat: TURNS,
+};
+
+function showcaseTurns(streamed: number): Turn[] {
+  const transcript = transcriptFor(VIEW);
+  if (transcript !== "stream") return TRANSCRIPT_TURNS[transcript];
+  return [
+    TURNS[0] as Turn,
+    { id: "a1", role: "agent", text: streamedText(REPLY, streamed) } as Turn,
+  ];
+}
+
+/** The sheet a view opens over the screen, if any. */
+function ShowcaseSheet({
+  noop,
+  think,
+  goal,
+}: {
+  noop: Noop;
+  think: ReturnType<typeof useThinkDemo>;
+  goal: ReturnType<typeof useGoalDemo>;
+}) {
+  switch (VIEW) {
+    case "ask":
+      return <AskUserSheet ask={ASK} onAnswer={noop} />;
+    case "think":
+      return (
+        <ConfigPicker
+          visible
+          onClose={noop}
+          options={thinkOptions(think.level)}
+          onSelect={think.pickThink}
+        />
+      );
+    case "goal":
+      return (
+        <NewGoalSheet
+          visible={goal.goalOpen}
+          onClose={() => goal.setGoalOpen(false)}
+          onCreate={goal.createGoal}
+          results={goal.goalResults}
+          onCreated={() => goal.setGoalStarted(true)}
+          onBrowse={noop}
+          online={false}
+        />
+      );
+    case "plan":
+      return <PlanReviewSheet plan={PLAN} busy={false} onDecide={noop} />;
+    default:
+      return null;
+  }
+}
+
+/** GG's control strip and a queued message, riding on the composer in the review views. */
+function ReviewStrips({ noop }: { noop: Noop }) {
+  return (
+    <View style={styles.strips}>
+      <GgControlStrip
+        planMode={false}
+        autopilot={{ enabled: true, reviewing: VIEW === "review" }}
+        showAutopilot
+        showChecklist
+        onToggleAutopilot={noop}
+        onOpenChecklist={noop}
+      />
+      <QueuedStrip
+        messages={[{ id: "q1", text: "Also bump the relay version when you're done" }]}
+        onCancel={noop}
+      />
+    </View>
+  );
+}
+
+function Screen() {
+  const insets = useSafeAreaInsets();
+  const list = useRef<ChatThreadRef>(null);
+  const noop = useCallback(() => {}, []);
+  const send = useCallback(() => true, []);
+  const think = useThinkDemo();
+  const goal = useGoalDemo();
+  const streamed = useStreamDemo();
+  useScrollToTopOnce(list);
 
   // Measured, as App.tsx does: the composer plus whatever strips ride on it.
   const [measured, setMeasured] = useState(0);
   const dock = measured || theme.size.composerResting + theme.space(4) + insets.bottom;
-  const turns =
-    VIEW === "stream"
-      ? [TURNS[0] as Turn, { id: "a1", role: "agent", text: REPLY.slice(0, Math.min(REPLY.length, streamed)) } as Turn]
-      : VIEW === "review" || VIEW === "plan"
-        ? REVIEW_TURNS
-        : TURNS;
+  const { goalStarted } = goal;
 
   return (
     <View style={styles.screen}>
@@ -183,9 +345,13 @@ function Screen() {
       ) : (
         <ChatThread
           ref={list}
-          turns={goalStarted ? [] : turns}
-          restore={goalStarted ? { title: DEMO_GOAL.name, state: "starting", onRetry: noop } : undefined}
-          activeStream={VIEW === "stream" ? { sessionId: "s", turnKey: "a1", generation: 0 } : undefined}
+          turns={goalStarted ? [] : showcaseTurns(streamed)}
+          restore={
+            goalStarted ? { title: DEMO_GOAL.name, state: "starting", onRetry: noop } : undefined
+          }
+          activeStream={
+            VIEW === "stream" ? { sessionId: "s", turnKey: "a1", generation: 0 } : undefined
+          }
           threadTop={insets.top + theme.space(4)}
           threadBottom={dock + theme.space(2)}
           working={VIEW === "chat"}
@@ -197,51 +363,27 @@ function Screen() {
           onRetry={noop}
         />
       )}
-      {VIEW === "ask" && <AskUserSheet ask={ASK} onAnswer={noop} />}
-      {VIEW === "think" && (
-        <ConfigPicker visible onClose={noop} options={thinkOptions(thinkPicked ?? (thinkStep < 0 ? 0 : THINK_PATH[thinkStep]!))} onSelect={pickThink} />
-      )}
-      {VIEW === "goal" && (
-        <NewGoalSheet
-          visible={goalOpen}
-          onClose={() => setGoalOpen(false)}
-          onCreate={createGoal}
-          results={goalResults}
-          onCreated={() => setGoalStarted(true)}
-          onBrowse={noop}
-          online={false}
+      <ShowcaseSheet noop={noop} think={think} goal={goal} />
+      <View
+        style={styles.bottom}
+        onLayout={(e) => setMeasured(Math.round(e.nativeEvent.layout.height))}
+      >
+        {showsReviewStrips(VIEW) && <ReviewStrips noop={noop} />}
+        <ComposerDock
+          style={[styles.dock, { paddingBottom: insets.bottom + theme.space(2) }]}
+          onHeightSettled={noop}
+          typing={false}
+          showCommands={false}
+          onCommands={noop}
+          onProjectDetails={noop}
+          onSend={send}
+          editable
+          placeholder="Ask GG Coder anything"
+          attachments={[]}
+          onAttach={noop}
+          onRemoveAttachment={noop}
+          dictation={{ available: true, listening: false, toggle: noop, cancel: noop }}
         />
-      )}
-      {VIEW === "plan" && <PlanReviewSheet plan={PLAN} busy={false} onDecide={noop} />}
-      <View style={styles.bottom} onLayout={(e) => setMeasured(Math.round(e.nativeEvent.layout.height))}>
-      {(VIEW === "review" || VIEW === "plan") && (
-        <View style={styles.strips}>
-          <GgControlStrip
-            planMode={false}
-            autopilot={{ enabled: true, reviewing: VIEW === "review" }}
-            showAutopilot
-            showChecklist
-            onToggleAutopilot={noop}
-            onOpenChecklist={noop}
-          />
-          <QueuedStrip messages={[{ id: "q1", text: "Also bump the relay version when you're done" }]} onCancel={noop} />
-        </View>
-      )}
-      <ComposerDock
-        style={[styles.dock, { paddingBottom: insets.bottom + theme.space(2) }]}
-        onHeightSettled={noop}
-        typing={false}
-        showCommands={false}
-        onCommands={noop}
-        onProjectDetails={noop}
-        onSend={send}
-        editable
-        placeholder="Ask GG Coder anything"
-        attachments={[]}
-        onAttach={noop}
-        onRemoveAttachment={noop}
-        dictation={{ available: true, listening: false, toggle: noop, cancel: noop }}
-      />
       </View>
     </View>
   );
