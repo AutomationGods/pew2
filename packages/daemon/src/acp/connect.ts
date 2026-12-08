@@ -5,36 +5,33 @@
  * session log stays the one source of truth. Permission requests are surfaced
  * the same way, and resolved later by id when the phone answers.
  */
-import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { client, ndJsonStream } from "@agentclientprotocol/sdk";
+import { ndJsonStream } from "@agentclientprotocol/sdk";
 import { humanError } from "../errors.js";
 import type { StoredAttachment } from "../attachments.js";
-import { promptBlocks, type PromptCapabilities } from "./promptBlocks.js";
+import { promptBlocks } from "./promptBlocks.js";
 import { SESSION_HISTORY_LIMIT } from "../session-history.js";
 import { hydrateMessageCounts } from "./messageCounts.js";
 import { foldProjects } from "../projects.js";
-import { DETACH_CHILDREN, registerChild, terminateChild, unregisterChild } from "../children.js";
-import { desktopAskId, readDesktopState, SHARED_DESKTOP_PROVIDER } from "./sharedDesktop.js";
+import { SHARED_DESKTOP_PROVIDER } from "./sharedDesktop.js";
+import { spawnAgent } from "./spawn-agent.js";
+import { createSessionRouter, type CurrentSession, type SessionRoute } from "./session-router.js";
+import {
+  buildConfigOptions,
+  pickableSessions,
+  readCapabilities,
+  readGoalMeta,
+  readSessionList,
+  syntheticConfigMethod,
+  type InitializeResult,
+  type NewSessionResult,
+} from "./session-shape.js";
 
 import {
-  MODE_CONFIG_ID,
-  MODEL_CONFIG_ID,
-  modelsAsConfigOption,
   normaliseConfigOptions,
-  readAvailableCommands,
   type AcpSessionHandle,
   type AdoptOptions,
-  type AgentSession,
   type AgentSessionList,
-  type AskAnswer,
-  type AvailableCommand,
-  type ConfigOption,
   type ConnectOptions,
-  type DesktopAnswers,
-  type GgCallbacks,
-  type GgCapabilities,
-  type GgGoalMeta,
-  type SessionModelState,
 } from "./connect-types.js";
 
 export {
@@ -58,333 +55,27 @@ export {
 import {
   HANDSHAKE_TIMEOUT_MARKER,
   HANDSHAKE_TIMEOUT_MS,
-  applyConfigUpdate,
   restoreMethodFor,
   toWebStreams,
   withTimeout,
 } from "./connect-helpers.js";
-import { launchSpec } from "./launch.js";
 
 export { HANDSHAKE_TIMEOUT_MARKER, restoreMethodFor, withTimeout } from "./connect-helpers.js";
 export { launchSpec } from "./launch.js";
 
 export async function connectProvider(options: ConnectOptions): Promise<AcpSessionHandle> {
   const { provider, cwd } = options;
+  const { child, stop, setExitHandler, failureContext } = await spawnAgent(provider, cwd, options);
 
-  // Never with a faked platform: this one actually spawns, so simulating
-  // Windows here would try to run cmd.exe on a Mac.
-  const launch = launchSpec(provider.command, provider.args, {
-    ...process.env,
-    PEW2_FAKE_PLATFORM: undefined,
+  const router = createSessionRouter({
+    sharedDesktop: options.provider.manifest.id === SHARED_DESKTOP_PROVIDER,
+    fallbackPermission: options.onPermissionRequest,
   });
-
-  const child = spawn(launch.command, launch.args, {
-    cwd,
-    // Set only on the Windows batch-shim path, where the command line was
-    // escaped by hand above. Letting Node re-quote it would undo that.
-    windowsVerbatimArguments: launch.windowsVerbatimArguments,
-    // ACP mandates stdout carry only protocol messages, so logs go to stderr.
-    stdio: ["pipe", "pipe", "pipe"],
-    env: process.env,
-    // Its own process group, so `kill` can address the whole tree. Five bundled
-    // providers run through `npx`: signalling only the process we spawned kills
-    // the launcher and reparents the real agent to pid 1, where it runs until
-    // the machine reboots. Detaching also stops a terminal's Ctrl-C reaching
-    // agents directly — the daemon's own handler closes them in order instead.
-    // Never on Windows, where the same flag means "outlive the parent".
-    detached: DETACH_CHILDREN,
-  }) as ChildProcessWithoutNullStreams;
-
-  // A missing executable surfaces asynchronously as an 'error' event. Without a
-  // listener Node treats it as unhandled and takes the whole daemon down, so one
-  // uninstalled provider would kill every other session. Convert it to a
-  // rejection of this call instead.
-  const spawned = new Promise<void>((resolve, reject) => {
-    child.once("spawn", resolve);
-    child.once("error", (error: NodeJS.ErrnoException) => {
-      reject(
-        error.code === "ENOENT"
-          ? new Error(
-              `'${provider.command}' was not found on PATH. Install it, or point the manifest at an absolute path.`,
-            )
-          : error,
-      );
-    });
-  });
-  await spawned;
-
-  // Recorded so that a daemon which dies without running a handler — SIGKILL,
-  // OOM, panic — can still be cleaned up after, by the next one to start.
-  const pid = child.pid;
-  if (pid !== undefined) {
-    void registerChild({
-      pid,
-      providerId: provider.manifest.id,
-      fallbackCommand: [provider.command, ...provider.args].join(" "),
-    });
-  }
-
-  // The exit listener is re-pointed on `adopt`, so a reused process reports
-  // its death to the session currently living on it, not the first one.
-  let exitHandler = options.onExit;
-  let exited = false;
-  child.on("exit", (code, signal) => {
-    exited = true;
-    if (pid !== undefined) void unregisterChild(pid);
-    exitHandler?.(code, signal);
-  });
-
-  /**
-   * SIGTERM to the whole group, SIGKILL to whatever ignored it.
-   *
-   * @param graceMs Time between the two. Zero for a process already known to be
-   * wedged, where the request is a formality.
-   */
-  const stop = (graceMs?: number) => {
-    if (exited || pid === undefined) return;
-    terminateChild(pid, () => exited, graceMs);
-  };
-
-  // Always read stderr, even with no `onStderr` listener. An agent that fails to
-  // hand shake explains itself there and nowhere else — `npm error ENOENT` from a
-  // corrupt npx cache, or a login prompt — and without it the only thing to
-  // report is that nothing happened. Also drains the pipe: a child that fills
-  // its stderr buffer with nobody reading blocks forever, which is itself a way
-  // to hang the handshake.
-  const stderrTail: string[] = [];
-  {
-    let buffer = "";
-    child.stderr.setEncoding("utf8");
-    child.stderr.on("data", (chunk: string) => {
-      buffer += chunk;
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (!line.trim()) continue;
-        options.onStderr?.(line);
-        // Bounded: a chatty agent must not accumulate its whole log here.
-        stderrTail.push(line);
-        if (stderrTail.length > 12) stderrTail.shift();
-      }
-    });
-  }
-
-  // Open permission requests, keyed by the id the app answers with.
-  //
-  // `null` is settled-without-an-answer: closing the connection has to resolve
-  // every entry it still holds, or the `session/request_permission` handler
-  // awaits a promise nobody can ever fulfil — which retains the request, its
-  // handler and the closure around this whole connection for the life of the
-  // daemon process.
-  const pending = new Map<string, (answer: { optionId: string; answers?: DesktopAnswers } | null) => void>();
-  let permissionCounter = 0;
-  // GG Coder desktop questions still open, so the desk answering one first
-  // can settle the phone's copy instead of leaving a dead sheet behind.
-  const desktopAsks = new Map<string, { askId: string; sessionId?: string }>();
-  const sharedDesktop = options.provider.manifest.id === SHARED_DESKTOP_PROVIDER;
-  // Same rule for GG's `_gg/ask_user` questions: `null` answers as cancel.
-  const asksPending = new Map<string, (result: AskAnswer | null) => void>();
-  let askCounter = 0;
+  const { state } = router;
 
   const { input, output } = toWebStreams(child);
   const stream = ndJsonStream(output, input);
-
-  // Updates and permission requests are routed per agent session: `adopt`
-  // puts a second session on this connection, and the probe's throwaway must
-  // never write into a live conversation. `pendingRoute` covers the window
-  // inside `session/new`, whose id only exists once it resolves.
-  const updateHandlers = new Map<string, (payload: unknown) => void>();
-  const permissionHandlers = new Map<string, ConnectOptions["onPermissionRequest"]>();
-  const ggHandlers = new Map<string, GgCallbacks>();
-  let pendingRoute:
-    | {
-        onUpdate: (payload: unknown) => void;
-        onPermissionRequest: ConnectOptions["onPermissionRequest"];
-        gg?: GgCallbacks;
-      }
-    | undefined;
-  const ggRoute = (params: unknown): GgCallbacks | undefined => {
-    const sid = (params as { sessionId?: unknown } | null)?.sessionId;
-    return (typeof sid === "string" ? ggHandlers.get(sid) : undefined) ?? pendingRoute?.gg;
-  };
-
-  // Commands arrive as a notification after `session/new` resolves, so they
-  // cannot be part of its result. Captured here rather than only forwarded,
-  // because the capability probe throws its updates away and still needs them:
-  // the app offers commands in the empty state, before a session exists.
-  let availableCommands: AvailableCommand[] = [];
-
-  // Assigned by the first `openSession` below. Initialised rather than left in
-  // the temporal dead zone: `session/load` replays through the notification
-  // handler *before* that assignment lands, and the config branch there reads
-  // this — a bare `let` would throw mid-replay.
-  let current: { sessionId: string; configOptions: ConfigOption[]; goal?: GgGoalMeta } = {
-    sessionId: "",
-    configOptions: [],
-  };
-  const configHandlers = new Map<string, (options: ConfigOption[]) => void>();
-
-  const app = client({ name: "pew2-daemon" })
-    .onNotification("session/update", async (ctx: { params: unknown }) => {
-      const params = ctx.params as {
-        sessionId?: string;
-        update?: {
-          sessionUpdate?: string;
-          availableCommands?: unknown;
-          configOptions?: unknown;
-          currentModeId?: unknown;
-        };
-      };
-      if (params?.update?.sessionUpdate === "available_commands_update") {
-        availableCommands = readAvailableCommands(params.update.availableCommands);
-      }
-      // The agent changing the session's selectors on its own. Scoped to the
-      // session prompts actually target: one connection carries several — the
-      // capability probe's throwaway, and whatever `adopt` opened before this —
-      // and letting any of them write here would hand a live conversation the
-      // wrong agent's model list.
-      if (params?.sessionId && params.sessionId === current.sessionId) {
-        const changed = applyConfigUpdate(current.configOptions, params.update);
-        if (changed) {
-          current = { ...current, configOptions: changed };
-          configHandlers.get(params.sessionId)?.(changed);
-        }
-      }
-      const sid = params?.sessionId;
-      const desktopState = sharedDesktop ? readDesktopState(ctx.params) : undefined;
-      if (desktopState) {
-        for (const [requestId, ask] of desktopAsks) {
-          if (ask.sessionId === sid && desktopState.closedAsks.includes(ask.askId)) {
-            pending.get(requestId)?.(null);
-            pending.delete(requestId);
-            desktopAsks.delete(requestId);
-          }
-        }
-      }
-      const handler = (sid ? updateHandlers.get(sid) : undefined) ?? pendingRoute?.onUpdate;
-      handler?.(ctx.params);
-    })
-    .onRequest("session/request_permission", async (ctx: { params: unknown }) => {
-      const requestId = `perm_${++permissionCounter}`;
-      // Register the resolver *before* notifying, otherwise a caller that answers
-      // synchronously finds no pending entry and the agent waits forever.
-      const answered = new Promise<{ optionId: string; answers?: DesktopAnswers } | null>((resolve) => {
-        pending.set(requestId, resolve);
-      });
-      const sid = (ctx.params as { sessionId?: string })?.sessionId;
-      const askId = sharedDesktop ? desktopAskId(ctx.params) : undefined;
-      if (askId) desktopAsks.set(requestId, { askId, sessionId: sid });
-      const handler =
-        (sid ? permissionHandlers.get(sid) : undefined) ??
-        pendingRoute?.onPermissionRequest ??
-        options.onPermissionRequest;
-      handler({ requestId, params: ctx.params });
-      const answer = await answered;
-      desktopAsks.delete(requestId);
-      // Null means the connection went away with the question unanswered. ACP
-      // has a word for that, and saying it lets the agent unwind instead of
-      // sitting on a request whose client no longer exists.
-      if (answer === null) return { outcome: { outcome: "cancelled" } };
-      // A question card's answers ride in _meta, and only to the GG Coder
-      // desktop, which is the one agent that asked for them.
-      return {
-        outcome: { outcome: "selected", optionId: answer.optionId },
-        ...(askId && answer.answers ? { _meta: { ggDesktopAnswers: answer.answers } } : {}),
-      };
-    })
-    // GG Coder's ask_user. Exactly the permission rule: the resolver is
-    // registered before anyone is told, and a connection that closes with the
-    // question open answers it as cancelled rather than leaving it hanging.
-    .onRequest(
-      "_gg/ask_user",
-      (params: unknown) => params,
-      async (ctx: { params: unknown; signal?: AbortSignal }) => {
-        const requestId = `ask_${++askCounter}`;
-        const answered = new Promise<AskAnswer | null>((resolve) => {
-          asksPending.set(requestId, resolve);
-        });
-        const handler = ggRoute(ctx.params)?.onAskUser;
-        if (!handler) {
-          asksPending.delete(requestId);
-          return { action: "cancel" };
-        }
-        const route = ggRoute(ctx.params);
-        // Never timed out here: an ask stays open past its turn by design.
-        // Only the agent withdrawing it (or close) ends it unanswered.
-        ctx.signal?.addEventListener(
-          "abort",
-          () => {
-            const resolve = asksPending.get(requestId);
-            if (!resolve) return;
-            asksPending.delete(requestId);
-            route?.onAskClosed?.(requestId);
-            resolve(null);
-          },
-          { once: true },
-        );
-        handler({ requestId, params: ctx.params });
-        return (await answered) ?? { action: "cancel" };
-      },
-    )
-    .onNotification(
-      "_gg/queue_update",
-      (params: unknown) => params,
-      async (ctx: { params: unknown }) => {
-        ggRoute(ctx.params)?.onQueueUpdate?.(ctx.params);
-      },
-    )
-    .onNotification(
-      "_gg/goal_state",
-      (params: unknown) => params,
-      async (ctx: { params: unknown }) => {
-        ggRoute(ctx.params)?.onGoalState?.(ctx.params);
-      },
-    )
-    .onNotification(
-      "_gg/plan_state",
-      (params: unknown) => params,
-      async (ctx: { params: unknown }) => {
-        ggRoute(ctx.params)?.onPlanState?.(ctx.params);
-      },
-    )
-    .onNotification(
-      "_gg/session_reset",
-      (params: unknown) => params,
-      async (ctx: { params: unknown }) => {
-        ggRoute(ctx.params)?.onSessionReset?.(ctx.params);
-      },
-    )
-    .onNotification(
-      "_gg/autopilot_state",
-      (params: unknown) => params,
-      async (ctx: { params: unknown }) => {
-        ggRoute(ctx.params)?.onAutopilotState?.(ctx.params);
-      },
-    )
-    .onNotification(
-      "_gg/autopilot_event",
-      (params: unknown) => params,
-      async (ctx: { params: unknown }) => {
-        ggRoute(ctx.params)?.onAutopilotEvent?.(ctx.params);
-      },
-    )
-    .onNotification(
-      "_gg/checklist_changed",
-      (params: unknown) => params,
-      async (ctx: { params: unknown }) => {
-        ggRoute(ctx.params)?.onChecklistChanged?.(ctx.params);
-      },
-    );
-
-  const connection = app.connect(stream);
-
-  // How the agent was started, and whatever it said before failing. Both
-  // failures below are otherwise unattributable: "ACP connection closed" does
-  // not say which agent, what was run, or why it died.
-  const failureContext = () => {
-    const invocation = `It was started with: ${provider.command} ${provider.args.join(" ")}`;
-    return stderrTail.length > 0 ? `${invocation}\n${stderrTail.join("\n")}` : invocation;
-  };
+  const connection = router.app.connect(stream);
 
   // Bounded, because this await is the one that used to hang forever. Nothing
   // downstream — the capability probe, the app's session list — has a timeout of
@@ -424,93 +115,10 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
     const message = error instanceof Error ? error.message : String(error);
     if (message.includes(HANDSHAKE_TIMEOUT_MARKER)) throw error;
     throw new Error(`'${provider.manifest.name}' failed to start: ${message}. ${failureContext()}`);
-  })) as {
-    agentCapabilities?: {
-      loadSession?: boolean;
-      promptCapabilities?: PromptCapabilities;
-      sessionCapabilities?: { list?: unknown; resume?: unknown };
-      _meta?: { gg?: GgCapabilities };
-    };
-  };
+  })) as InitializeResult;
 
-  const caps = initialized.agentCapabilities;
-  const canLoadSession = caps?.loadSession === true;
-  // `session/resume` reconnects to a stored conversation *without* replaying it.
-  //
-  // Worth a separate capability check because it is the difference between
-  // reopening a conversation in 150ms and in 1.2s: measured against GG Coder, a
-  // `session/load` of one long conversation pushed 8,354 update notifications
-  // and blocked for 938ms — all of which the daemon then discarded, because it
-  // had already painted the same history from its own cache.
-  //
-  // `{}` is how ACP says "supported" for a capability with no options of its
-  // own, so presence is the test, not truthiness.
-  const canResumeSession = caps?.sessionCapabilities?.resume !== undefined;
-  // How an attachment may be sent to this agent: pixels inline, file text
-  // inline, or a path it can open for itself.
-  const promptCapabilities = caps?.promptCapabilities;
-  // Asking an agent that never advertised `session/list` is a protocol error,
-  // not an empty list, so the capability is checked rather than the call tried.
-  const canListSessions = caps?.sessionCapabilities?.list !== undefined;
-  const rawGg = caps?._meta?.gg;
-  const ggCapabilities: GgCapabilities | undefined =
-    rawGg && typeof rawGg === "object" ? rawGg : undefined;
-
-  type NewSessionResult = {
-    sessionId: string;
-    configOptions?: ConfigOption[];
-    models?: SessionModelState;
-    modes?: {
-      currentModeId: string;
-      availableModes: { id: string; name: string; description?: string }[];
-    };
-    _meta?: { gg?: { goal?: unknown } };
-  };
-
-  function readGoalMeta(created: NewSessionResult): GgGoalMeta | undefined {
-    const goal = created._meta?.gg?.goal as Partial<GgGoalMeta> | undefined;
-    if (!goal || typeof goal.id !== "string") return undefined;
-    return {
-      id: goal.id,
-      ...(typeof goal.phase === "string" ? { phase: goal.phase } : {}),
-      ...(typeof goal.paused === "boolean" ? { paused: goal.paused } : {}),
-      needsKickoff: goal.needsKickoff === true,
-    };
-  }
-
-  // Three shapes, all live in the wild, and an agent may send more than one.
-  // Claude Code returns `models` + `modes` and no `configOptions` at all, so
-  // reading only the last of these silently dropped its entire model list.
-  function buildConfigOptions(created: NewSessionResult): ConfigOption[] {
-    const advertised = normaliseConfigOptions(created.configOptions);
-    const modes: ConfigOption[] = created.modes
-      ? [
-          {
-            id: MODE_CONFIG_ID,
-            name: "Mode",
-            category: "mode",
-            type: "select",
-            currentValue: created.modes.currentModeId,
-            options: created.modes.availableModes.map((mode) => ({
-              value: mode.id,
-              name: mode.name,
-              description: mode.description,
-            })),
-          },
-        ]
-      : [];
-
-    // An explicit `configOptions` entry always wins: it is the current
-    // protocol, so it must not be shadowed by the legacy block describing the
-    // same thing.
-    const has = (category: string) =>
-      advertised.some((option) => option.category === category);
-    return [
-      ...advertised,
-      ...(has("model") ? [] : modelsAsConfigOption(created.models)),
-      ...(has("mode") ? [] : modes),
-    ];
-  }
+  const { canLoadSession, canResumeSession, promptCapabilities, canListSessions, ggCapabilities } =
+    readCapabilities(initialized);
 
   // Resuming replays the agent's own history through the update handler before
   // it resolves, so the route must exist before the request is made.
@@ -522,25 +130,15 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
      * and wrong for every adopted one.
      */
     sessionCwd: string,
-    route: {
-      onUpdate: (payload: unknown) => void;
-      onPermissionRequest: ConnectOptions["onPermissionRequest"];
-      onConfigOptions?: (options: ConfigOption[]) => void;
-      gg?: GgCallbacks;
-    },
+    route: SessionRoute,
     /** The caller already has the transcript; see {@link ConnectOptions.haveHistory}. */
     haveHistory = false,
-  ): Promise<{ sessionId: string; configOptions: ConfigOption[]; goal?: GgGoalMeta }> {
-    if (loadSessionId) {
-      updateHandlers.set(loadSessionId, route.onUpdate);
-      permissionHandlers.set(loadSessionId, route.onPermissionRequest);
-      if (route.gg) ggHandlers.set(loadSessionId, route.gg);
-      if (route.onConfigOptions) configHandlers.set(loadSessionId, route.onConfigOptions);
-    }
+  ): Promise<CurrentSession> {
+    if (loadSessionId) router.setRoute(loadSessionId, route);
     // Belongs to the session being replaced, and the next one may be a
     // different project entirely.
-    availableCommands = [];
-    pendingRoute = route;
+    state.availableCommands = [];
+    router.setPendingRoute(route);
     try {
       const restoreMethod = restoreMethodFor(haveHistory, canResumeSession);
       const created: NewSessionResult = loadSessionId
@@ -556,10 +154,7 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
             cwd: sessionCwd,
             mcpServers: [],
           })) as NewSessionResult);
-      updateHandlers.set(created.sessionId, route.onUpdate);
-      permissionHandlers.set(created.sessionId, route.onPermissionRequest);
-      if (route.gg) ggHandlers.set(created.sessionId, route.gg);
-      if (route.onConfigOptions) configHandlers.set(created.sessionId, route.onConfigOptions);
+      router.setRoute(created.sessionId, route);
       const goal = readGoalMeta(created);
       return {
         sessionId: created.sessionId,
@@ -567,7 +162,7 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
         ...(goal ? { goal } : {}),
       };
     } finally {
-      pendingRoute = undefined;
+      router.setPendingRoute(undefined);
     }
   }
 
@@ -592,16 +187,10 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
         options.handshakeTimeoutMs ?? HANDSHAKE_TIMEOUT_MS,
         () => new Error(`'${provider.manifest.name}' never listed its conversations.`),
       )) as { sessions?: unknown };
-      const rows = (Array.isArray(listed?.sessions) ? listed.sessions : []).flatMap((row: unknown) => {
-        const r = row as { sessionId?: unknown; cwd?: unknown } | null;
-        return typeof r?.sessionId === "string"
-          ? [{ sessionId: r.sessionId, ...(typeof r.cwd === "string" ? { cwd: r.cwd } : {}) }]
-          : [];
-      });
-      loadSessionId = options.pickSession(rows);
+      loadSessionId = options.pickSession(pickableSessions(listed));
       if (!loadSessionId) throw new Error(`'${provider.manifest.name}' has no matching conversation.`);
     }
-    current = await withTimeout(
+    state.current = await withTimeout(
       openSession(
         loadSessionId,
         cwd,
@@ -626,26 +215,32 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
     throw error;
   }
 
+  /** Reflects a selector change locally, for replies that do not restate the list. */
+  const withValue = (configId: string, value: string | boolean) =>
+    state.current.configOptions.map((option) =>
+      option.id === configId ? { ...option, currentValue: value } : option,
+    );
+
   return {
     connection,
     child,
     get sessionId() {
-      return current.sessionId;
+      return state.current.sessionId;
     },
     get configOptions() {
-      return current.configOptions;
+      return state.current.configOptions;
     },
     get availableCommands() {
-      return availableCommands;
+      return state.availableCommands;
     },
     get goal() {
-      return current.goal;
+      return state.current.goal;
     },
     ggCapabilities,
     canLoadSession,
 
     async adopt(adoptOptions: AdoptOptions) {
-      current = await openSession(
+      state.current = await openSession(
         adoptOptions.loadSessionId,
         adoptOptions.cwd,
         {
@@ -656,32 +251,14 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
         },
         adoptOptions.haveHistory,
       );
-      exitHandler = adoptOptions.onExit;
+      setExitHandler(adoptOptions.onExit);
     },
 
     async listSessions(): Promise<AgentSessionList> {
       if (!canListSessions) return { sessions: [], projects: [], all: [] };
-      const result = (await connection.agent.request("session/list", {})) as {
-        sessions?: (AgentSession & { _meta?: { messageCount?: unknown } })[];
-      };
-      const listed = Array.isArray(result?.sessions) ? result.sessions : [];
-      // ACP keeps agent-specific list data in `_meta`. Promote the one field the
-      // drawer understands so it survives the typed daemon/app wire boundary.
-      const all: AgentSession[] = listed
-        .map(({ _meta, ...session }) => {
-          const messageCount = _meta?.messageCount;
-          return {
-            ...session,
-            ...(typeof messageCount === "number" &&
-            Number.isInteger(messageCount) &&
-            messageCount >= 0
-              ? { messageCount }
-              : {}),
-          };
-        })
-        // Newest first, so both the project fold and the cap below see the
-        // list in the order the drawer renders it.
-        .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""));
+      const all = readSessionList(
+        (await connection.agent.request("session/list", {})) as { sessions?: unknown },
+      );
 
       // Folded from the uncapped list deliberately: the cap below is a
       // recent-work window, and grouping *that* would offer only the projects
@@ -713,30 +290,21 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
     },
     async setConfigOption(configId: string, value: string | boolean) {
       try {
-        // The selectors synthesised from `models` and `modes` have no config id
-        // the agent knows, so each routes to its own dedicated method instead.
-        const synthetic =
-          configId === MODEL_CONFIG_ID
-            ? { method: "session/set_model", key: "modelId" }
-            : configId === MODE_CONFIG_ID
-              ? { method: "session/set_mode", key: "modeId" }
-              : undefined;
+        const synthetic = syntheticConfigMethod(configId);
 
         if (synthetic) {
           await connection.agent.request(synthetic.method, {
-            sessionId: current.sessionId,
+            sessionId: state.current.sessionId,
             [synthetic.key]: String(value),
           });
           // Neither method returns anything useful, so reflect it locally.
-          const updated = current.configOptions.map((option) =>
-            option.id === configId ? { ...option, currentValue: value } : option,
-          );
-          current = { ...current, configOptions: updated };
+          const updated = withValue(configId, value);
+          state.current = { ...state.current, configOptions: updated };
           return updated;
         }
 
         const result = (await connection.agent.request("session/set_config_option", {
-          sessionId: current.sessionId,
+          sessionId: state.current.sessionId,
           configId,
           ...(typeof value === "boolean" ? { type: "boolean" } : {}),
           value,
@@ -747,13 +315,8 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
         // selector the session had: pick a model, lose the thinking level and
         // the mode with it.
         const echoed = normaliseConfigOptions(result?.configOptions);
-        const updated =
-          echoed.length > 0
-            ? echoed
-            : current.configOptions.map((option) =>
-                option.id === configId ? { ...option, currentValue: value } : option,
-              );
-        current = { ...current, configOptions: updated };
+        const updated = echoed.length > 0 ? echoed : withValue(configId, value);
+        state.current = { ...state.current, configOptions: updated };
         return updated;
       } catch (error) {
         // The agent's real reason travels in the JSON-RPC `data`, so reading
@@ -775,7 +338,7 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
       promptOptions.goalTurn || promptOptions.planDecision
         ? // A GG Goals turn or a plan decision: empty prompt, the turn kind rides in `_meta`.
           connection.agent.request<unknown>("session/prompt", {
-            sessionId: current.sessionId,
+            sessionId: state.current.sessionId,
             prompt: [],
             _meta: {
               gg: promptOptions.goalTurn
@@ -784,36 +347,20 @@ export async function connectProvider(options: ConnectOptions): Promise<AcpSessi
             },
           })
         : connection.agent.request("session/prompt", {
-            sessionId: current.sessionId,
+            sessionId: state.current.sessionId,
             prompt: promptBlocks(text, attachments, promptCapabilities),
           }),
     extRequest: <T,>(method: string, params: Record<string, unknown>) =>
       connection.agent.request<T>(method, params),
-    answerAsk(requestId, result) {
-      const resolve = asksPending.get(requestId);
-      if (!resolve) return false;
-      asksPending.delete(requestId);
-      resolve(result);
-      return true;
-    },
+    answerAsk: router.answerAsk,
     cancel: () =>
-      connection.agent.notify("session/cancel", { sessionId: current.sessionId }),
-    answerPermission(requestId, optionId, answers) {
-      const resolve = pending.get(requestId);
-      if (!resolve) return false;
-      pending.delete(requestId);
-      resolve({ optionId, ...(answers ? { answers } : {}) });
-      return true;
-    },
+      connection.agent.notify("session/cancel", { sessionId: state.current.sessionId }),
+    answerPermission: router.answerPermission,
     close() {
       // Settle before tearing the transport down: an unresolved promise here is
       // a permission request the agent is still blocked on, and its resolver
       // keeps this connection's entire closure reachable.
-      for (const resolve of pending.values()) resolve(null);
-      pending.clear();
-      desktopAsks.clear();
-      for (const resolve of asksPending.values()) resolve(null);
-      asksPending.clear();
+      router.settleAll();
       connection.close();
       stop();
     },
