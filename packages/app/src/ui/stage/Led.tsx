@@ -1,18 +1,13 @@
 /**
- * A dot-matrix label: the LED type Stage uses for kickers, tickers, receipts
- * and counters. Uppercase, tracked out, and lit: a glow in its own colour,
- * which is the agent's colour unless a tone says otherwise.
- *
- * Only ever a label. Bitcount is unreadable as a paragraph, so anything longer
- * than a few words stays on the system font. One line, always: an LED strip
- * that wraps stops reading as one.
+ * A short label: kickers, status words, receipts and counters. The colour
+ * carries the state (the accent unless a tone says otherwise); `unlit` drops
+ * it to a regular weight. One line, always.
  */
 import { memo } from "react";
 import { Text, type StyleProp, type TextStyle } from "react-native";
 import { theme } from "../../theme";
 import type { Palette } from "../../palette";
 import { usePalette } from "../appearance";
-import { withAlpha } from "../../motion";
 import { useAgentColor } from "./agentColor";
 
 export type LedTone = "agent" | "dim" | "attention" | "plus" | "minus" | "danger" | "text";
@@ -23,17 +18,32 @@ export interface LedProps {
   /** Overrides the tone's colour (a worker's role colour, a provider's brand). */
   color?: string;
   size?: number;
-  /** Unlit: no glow. Dim tone is always unlit. */
+  /** Unlit: regular weight. Dim tone is always unlit. */
   unlit?: boolean;
   style?: StyleProp<TextStyle>;
   numberOfLines?: number;
 }
 
 function toneInk(tone: Exclude<LedTone, "agent">, c: Palette["color"]): string {
-  return { dim: c.textDim, attention: c.attention, plus: c.success, minus: c.danger, danger: c.danger, text: c.text }[tone];
+  return {
+    dim: c.textDim,
+    attention: c.attention,
+    plus: c.success,
+    minus: c.danger,
+    danger: c.danger,
+    text: c.text,
+  }[tone];
 }
 
-function LedView({ children, tone = "agent", color, size = theme.stage.ledSize, unlit = false, style, numberOfLines = 1 }: LedProps) {
+function LedView({
+  children,
+  tone = "agent",
+  color,
+  size = theme.stage.ledSize,
+  unlit = false,
+  style,
+  numberOfLines = 1,
+}: LedProps) {
   const agent = useAgentColor();
   const palette = usePalette();
   const ink = color ?? (tone === "agent" ? agent : toneInk(tone, palette.color));
@@ -43,14 +53,12 @@ function LedView({ children, tone = "agent", color, size = theme.stage.ledSize, 
       numberOfLines={numberOfLines}
       style={[
         {
-          fontFamily: theme.display.regular,
           fontSize: size,
-          lineHeight: Math.round(size * 1.3),
+          lineHeight: Math.round(size * 1.35),
           letterSpacing: theme.stage.ledSpacing,
-          textTransform: "uppercase",
+          fontWeight: lit ? "600" : "500",
           color: ink,
         },
-        lit && { textShadowColor: withAlpha(ink, 0.65), textShadowRadius: theme.stage.glow, textShadowOffset: { width: 0, height: 0 } },
         style,
       ]}
     >

@@ -1,12 +1,12 @@
 /**
- * Stage palettes: every colour token that changes with the user's appearance
+ * Palettes: every colour token that changes with the user's appearance
  * choice (light/dark mode and accent). Pure — no React Native — so the
  * contrast test can import it under `bun test`.
  *
- * `DARK` is Ken's Stage palette verbatim and `theme.ts` reads its colours from
- * here, so dark mode with the periwinkle accent is exactly the original look.
- * Ratios for the dark palette are documented in theme.ts; both palettes and
- * every accent are held to the same floors by `ui/themeContrast.test.ts`.
+ * `DARK` is Pine and `LIGHT` is Daylight; `theme.ts` reads its static colours
+ * from `DARK`. The stored accent name "periwinkle" means each palette's own
+ * accent (amber, forest): renaming it would reset everyone's saved choice.
+ * Both palettes and every accent are held to `ui/themeContrast.test.ts`.
  */
 import { approvalActionColors, fallbackGlassTokens } from "./materialTokens";
 import type { AccentName, AppearanceMode } from "./appearancePreference";
@@ -23,14 +23,14 @@ interface AccentTokens {
 
 export const ACCENTS: Record<Scheme, Record<AccentName, AccentTokens>> = {
   dark: {
-    periwinkle: { accent: "#b0b6ff", accentSoft: "#262a4d", onAccent: "#0c0e26" },
+    periwinkle: { accent: "#e9b872", accentSoft: "#3a2e1a", onAccent: "#241804" },
     coral: { accent: "#ffa08a", accentSoft: "#46241d", onAccent: "#2a0d06" },
     ocean: { accent: "#7cc8ff", accentSoft: "#15304a", onAccent: "#04182a" },
     violet: { accent: "#d0a8ff", accentSoft: "#38254f", onAccent: "#1c0a33" },
     mint: { accent: "#7ee8c8", accentSoft: "#163b31", onAccent: "#04241b" },
   },
   light: {
-    periwinkle: { accent: "#4148c0", accentSoft: "#e2e4ff", onAccent: "#ffffff" },
+    periwinkle: { accent: "#1d6b50", accentSoft: "#ddebe3", onAccent: "#ffffff" },
     coral: { accent: "#b03a1a", accentSoft: "#fde3dc", onAccent: "#ffffff" },
     ocean: { accent: "#0b5e9f", accentSoft: "#dcecfa", onAccent: "#ffffff" },
     violet: { accent: "#7036b8", accentSoft: "#eee3fb", onAccent: "#ffffff" },
@@ -40,37 +40,40 @@ export const ACCENTS: Record<Scheme, Record<AccentName, AccentTokens>> = {
 
 const DARK = {
   color: {
-    bg: "#0a0a0c",
-    drawer: "#141519",
-    surface: "#141519",
-    surfaceRaised: "#1c1e23",
-    surfacePressed: "#24262c",
-    border: "#2a2c33",
-    text: "#f2f3f7",
-    textDim: "#9a9ba5",
-    textFaint: "#90919c",
-    glyph: "#c8c9d2",
-    placeholder: "#90919c",
+    bg: "#101714",
+    drawer: "#141c18",
+    surface: "#1b2420",
+    surfaceRaised: "#212c27",
+    surfacePressed: "#2a3530",
+    border: "#2c3732",
+    text: "#e8ebe4",
+    textDim: "#a7b2aa",
+    textFaint: "#98a39b",
+    glyph: "#d3d9d1",
+    placeholder: "#98a39b",
     ...ACCENTS.dark.periwinkle,
-    success: "#7fe89a",
-    attention: "#f2b45a",
-    danger: "#ff6b60",
-    thought: "#ff8fd0",
-    orb: "#b0b6ff",
+    success: "#9fd0ab",
+    attention: "#e9b872",
+    danger: "#eaa595",
+    thought: "#a9c4b4",
+    orb: "#e9b872",
   },
   composer: {
-    fill: "#141519",
-    border: "#3a3c44",
-    chip: "#1c1e23",
-    ink: "#c8c9d2",
-    placeholder: "#9a9ba5",
+    fill: "#1b2420",
+    border: "#2c3732",
+    chip: "#2a3530",
+    ink: "#d3d9d1",
+    placeholder: "#98a39b",
   },
   stage: {
-    dash: "#34363e",
-    strip: "#121317",
-    gridColor: "rgba(255,255,255,0.055)",
-    fineColor: "rgba(255,255,255,0.06)",
+    dash: "#34413b",
+    strip: "#1b2420",
+    /** No dot texture in this look: DotGrid draws nothing on a transparent colour. */
+    gridColor: "transparent",
+    fineColor: "transparent",
   },
+  /** Added and removed lines in a diff. */
+  diff: { addFill: "#17291f", addText: "#9fd0ab", delFill: "#2d1d19", delText: "#eaa595" },
   /** Non-Apple glass fallback (materialTokens.ts holds the dark literals). */
   glass: fallbackGlassTokens,
   approval: approvalActionColors,
@@ -78,50 +81,55 @@ const DARK = {
 
 const LIGHT: Widen<typeof DARK> = {
   color: {
-    bg: "#f6f6f9",
-    drawer: "#ebecf1",
-    surface: "#ebecf1",
+    bg: "#f3f5f4",
+    drawer: "#eaeeec",
+    surface: "#eaeeec",
     surfaceRaised: "#ffffff",
-    surfacePressed: "#dfe0e7",
-    border: "#d0d2da",
-    text: "#121318",
-    textDim: "#50525e",
-    textFaint: "#585a66",
-    glyph: "#3a3c46",
-    placeholder: "#585a66",
+    surfacePressed: "#dfe5e2",
+    border: "#d5dbd8",
+    text: "#1a1f1d",
+    textDim: "#56605b",
+    textFaint: "#5c6661",
+    glyph: "#3a423e",
+    placeholder: "#5c6661",
     ...ACCENTS.light.periwinkle,
-    success: "#1a6e34",
-    attention: "#8a5300",
-    danger: "#b8241a",
-    thought: "#a62c77",
-    orb: "#4148c0",
+    success: "#195a3f",
+    attention: "#875200",
+    danger: "#98311f",
+    thought: "#4c5f55",
+    orb: "#1d6b50",
   },
   composer: {
     fill: "#ffffff",
-    border: "#c4c6d0",
-    chip: "#ebecf1",
-    ink: "#3a3c46",
-    placeholder: "#50525e",
+    border: "#dde3e0",
+    chip: "#eaeeec",
+    ink: "#3a423e",
+    placeholder: "#5c6661",
   },
   stage: {
-    dash: "#c4c6d0",
-    strip: "#ebecf1",
-    gridColor: "rgba(0,0,0,0.06)",
-    fineColor: "rgba(0,0,0,0.07)",
+    dash: "#d0d7d3",
+    strip: "#eaeeec",
+    gridColor: "transparent",
+    fineColor: "transparent",
   },
+  diff: { addFill: "#ddebe3", addText: "#195a3f", delFill: "#f6e2dc", delText: "#98311f" },
   glass: {
-    control: { fill: "rgba(235,236,241,0.78)", rim: "rgba(0,0,0,0.46)" },
+    control: { fill: "rgba(234,238,236,0.78)", rim: "rgba(0,0,0,0.46)" },
     raised: { fill: "rgba(255,255,255,0.86)", rim: "rgba(0,0,0,0.5)" },
     fillActive: "rgba(0,0,0,0.08)",
     fillPressed: "rgba(0,0,0,0.07)",
     intensity: 55,
   },
   approval: {
-    allowFill: "#4148c0",
-    allowText: "#ffffff",
-    rejectFill: "#ffffff",
-    rejectRim: "#585a66",
-    rejectText: "#121318",
+    cardFill: "#1d4d3c",
+    cardText: "#f4f8f5",
+    cardDim: "#b9d2c6",
+    well: "#163e30",
+    allowFill: "#f4f8f5",
+    allowText: "#14392c",
+    rejectFill: "#2b5f4c",
+    rejectRim: "#b9d2c6",
+    rejectText: "#f4f8f5",
   },
 };
 
@@ -129,8 +137,8 @@ type Widen<T> = { [K in keyof T]: T[K] extends string ? string : Widen<T[K]> };
 
 export interface Palette extends Widen<typeof DARK> {
   scheme: Scheme;
-  /** A resting card or chip outline: dashed, so a selected one (solid) stands out. */
-  outline: { borderWidth: number; borderStyle: "dashed"; borderColor: string };
+  /** A resting card or field outline: quiet, so a selected one (accent) stands out. */
+  outline: { borderWidth: number; borderStyle: "solid"; borderColor: string };
   /** The card a sheet's content sits in: one rounded, clipped raised surface. */
   sheetCard: { backgroundColor: string; borderRadius: number; overflow: "hidden" };
 }
@@ -139,13 +147,17 @@ function build(scheme: Scheme, tokens: Widen<typeof DARK>): Palette {
   return {
     scheme,
     ...tokens,
-    outline: { borderWidth: 1, borderStyle: "dashed", borderColor: tokens.stage.dash },
+    outline: { borderWidth: 1, borderStyle: "solid", borderColor: tokens.stage.dash },
     // 18 = theme.radius.lg (theme.ts imports react-native, so not importable here).
-    sheetCard: { backgroundColor: tokens.color.surfaceRaised, borderRadius: 18, overflow: "hidden" },
+    sheetCard: {
+      backgroundColor: tokens.color.surfaceRaised,
+      borderRadius: 18,
+      overflow: "hidden",
+    },
   };
 }
 
-/** Ken's dark Stage palette, exactly. The default for anything not themed. */
+/** Pine. The default for anything not themed. */
 export const DARK_PALETTE: Palette = build("dark", DARK);
 export const LIGHT_PALETTE: Palette = build("light", LIGHT);
 
@@ -159,8 +171,49 @@ export function resolveScheme(mode: AppearanceMode, system: Scheme | null | unde
   return mode;
 }
 
+function mix(from: string, to: string, t: number): string {
+  const channel = (hex: string, at: number) => Number.parseInt(hex.slice(at, at + 2), 16);
+  return `#${[1, 3, 5]
+    .map((at) =>
+      Math.round(channel(from, at) * (1 - t) + channel(to, at) * t)
+        .toString(16)
+        .padStart(2, "0"),
+    )
+    .join("")}`;
+}
+
+/** Dark or light ink for a label on `fill`, whichever contrasts more. */
+export function inkOn(fill: string): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(fill) ?? /^rgba?\((\d+)\D+(\d+)\D+(\d+)/.exec(fill);
+  if (!m) return "#101714";
+  const rgb =
+    m.length === 2
+      ? [0, 2, 4].map((at) => Number.parseInt(m[1]!.slice(at, at + 2), 16))
+      : [m[1], m[2], m[3]].map(Number);
+  const [r = 0, g = 0, b = 0] = rgb.map((v) => {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.2 ? "#101714" : "#ffffff";
+}
+
 function withAccent(base: Palette, tokens: AccentTokens): Palette {
-  return { ...base, color: { ...base.color, ...tokens, orb: tokens.accent } };
+  return {
+    ...base,
+    color: { ...base.color, ...tokens, orb: tokens.accent },
+    approval:
+      base.scheme === "dark"
+        ? { ...base.approval, allowFill: tokens.accent, allowText: tokens.onAccent }
+        : {
+            ...base.approval,
+            cardFill: tokens.accent,
+            cardText: tokens.onAccent,
+            cardDim: tokens.onAccent,
+            well: mix(tokens.accent, "#000000", 0.2),
+            allowText: mix(tokens.accent, "#000000", 0.3),
+            rejectFill: mix(tokens.accent, "#000000", 0.35),
+          },
+  };
 }
 
 function accentsOf(base: Palette, scheme: Scheme): Record<AccentName, Palette> {

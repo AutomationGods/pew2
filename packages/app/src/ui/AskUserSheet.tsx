@@ -68,7 +68,11 @@ function AskUserSheetView({ ask, onAnswer }: AskUserSheetProps) {
         if (ask) onAnswer(ask.requestId, CANCEL_RESULT);
       }}
     >
-      <StageScroll style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <StageScroll
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+      >
         {shown?.questions.map((question, index) => (
           <QuestionBlock
             key={question.id}
@@ -138,10 +142,16 @@ function QuestionBlock({
                 <Pressable
                   accessibilityRole={multi ? "checkbox" : "radio"}
                   accessibilityState={{ checked: on }}
-                  accessibilityLabel={option.recommended ? `${option.label}, recommended` : option.label}
+                  accessibilityLabel={
+                    option.recommended ? `${option.label}, recommended` : option.label
+                  }
                   style={({ pressed }) => [
                     styles.option,
-                    on && { borderStyle: "solid", borderColor: agent, backgroundColor: withAlpha(agent, 0.1) },
+                    on && {
+                      borderStyle: "solid",
+                      borderColor: agent,
+                      backgroundColor: withAlpha(agent, 0.1),
+                    },
                     pressed && styles.optionPressed,
                   ]}
                   onPress={() => {
@@ -158,7 +168,9 @@ function QuestionBlock({
                   </View>
                   {option.recommended ? (
                     <View style={styles.badge} pointerEvents="none">
-                      <Text style={styles.badgeText} numberOfLines={1}>Recommended</Text>
+                      <Text style={styles.badgeText} numberOfLines={1}>
+                        Recommended
+                      </Text>
                     </View>
                   ) : null}
                 </Pressable>
@@ -168,17 +180,26 @@ function QuestionBlock({
         </View>
       )}
       {allowsOther(question) && (
-        <View style={[styles.option, otherOn && { borderStyle: "solid", borderColor: agent, backgroundColor: withAlpha(agent, 0.1) }]}>
-        <Radio on={otherOn} square={multi} color={agent} />
-        <TextInput
-          style={styles.input}
-          value={other}
-          onChangeText={(text) => onChange(typeOther(draft, question, text))}
-          placeholder="Your own answer…"
-          placeholderTextColor={palette.color.placeholder}
-          accessibilityLabel={`${question.question}, your own answer`}
-          multiline
-        />
+        <View
+          style={[
+            styles.option,
+            otherOn && {
+              borderStyle: "solid",
+              borderColor: agent,
+              backgroundColor: withAlpha(agent, 0.1),
+            },
+          ]}
+        >
+          <Radio on={otherOn} square={multi} color={agent} />
+          <TextInput
+            style={styles.input}
+            value={other}
+            onChangeText={(text) => onChange(typeOther(draft, question, text))}
+            placeholder="Your own answer…"
+            placeholderTextColor={palette.color.placeholder}
+            accessibilityLabel={`${question.question}, your own answer`}
+            multiline
+          />
         </View>
       )}
       {hint ? <Text style={styles.hint}>{hint}</Text> : null}
@@ -190,64 +211,92 @@ function Radio({ on, square, color }: { on: boolean; square: boolean; color: str
   const palette = usePalette();
   const styles = makeStyles(palette);
   return (
-    <View
-      style={[
-        styles.radio,
-        square && styles.radioSquare,
-        on && { borderColor: color, shadowColor: color, shadowOpacity: 0.8, shadowRadius: 6, shadowOffset: { width: 0, height: 0 } },
-      ]}
-    >
-      {on ? (square ? <Ionicons name="checkmark" size={12} color={color} /> : <View style={[styles.radioDot, { backgroundColor: color }]} />) : null}
+    <View style={[styles.radio, square && styles.radioSquare, on && { borderColor: color }]}>
+      {on ? (
+        square ? (
+          <Ionicons name="checkmark" size={12} color={color} />
+        ) : (
+          <View style={[styles.radioDot, { backgroundColor: color }]} />
+        )
+      ) : null}
     </View>
   );
 }
 
 const BADGE_HEIGHT = 18;
 
-const makeStyles = themedStyles((p: Palette) => StyleSheet.create({
-  scroll: { maxHeight: 520 },
-  body: { gap: theme.space(5), paddingBottom: theme.space(2) },
-  question: { gap: theme.space(2) },
-  heading: { color: p.color.text, fontSize: theme.font.body, fontWeight: "600", paddingHorizontal: theme.space(1) },
-  detail: { color: p.color.textDim, fontSize: theme.font.small, paddingHorizontal: theme.space(1) },
-  hint: { color: p.color.textFaint, fontSize: theme.font.tiny, paddingHorizontal: theme.space(1) },
-  opts: { gap: theme.space(2) },
-  option: {
-    ...p.outline,
-    borderRadius: theme.radius.md,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.space(3),
-    minHeight: theme.size.touch,
-    paddingVertical: theme.space(2.5),
-    paddingHorizontal: theme.space(4),
-  },
-  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, borderColor: p.color.textDim, alignItems: "center", justifyContent: "center" },
-  radioSquare: { borderRadius: 4 },
-  radioDot: { width: 8, height: 8, borderRadius: 4 },
-  optionPressed: { backgroundColor: p.color.surfacePressed },
-  optionMain: { flex: 1, gap: theme.space(0.5) },
-  optionLabel: { color: p.color.text, fontSize: theme.font.body, lineHeight: theme.line.body },
-  optionHint: { color: p.color.textDim, fontSize: theme.font.small, lineHeight: 18 },
-  // Sat on the option's top border, centred on the line, like a legend: an
-  // opaque fill so the dashes stop either side of it.
-  recommendedRoom: { marginTop: BADGE_HEIGHT / 2 + theme.space(1) },
-  badge: {
-    position: "absolute",
-    top: -BADGE_HEIGHT / 2 - 1,
-    right: theme.space(4),
-    height: BADGE_HEIGHT,
-    justifyContent: "center",
-    borderRadius: theme.radius.pill,
-    borderWidth: 1,
-    borderColor: p.color.accent,
-    backgroundColor: p.color.accentSoft,
-    paddingHorizontal: theme.space(2),
-  },
-  badgeText: { color: p.color.accent, fontSize: theme.font.tiny, lineHeight: 14, fontWeight: "600" },
-  input: { flex: 1, color: p.color.text, fontSize: theme.font.body, padding: 0 },
-  submit: { marginTop: theme.space(2) },
-  pressed: { opacity: 0.7 },
-}));
+const makeStyles = themedStyles((p: Palette) =>
+  StyleSheet.create({
+    scroll: { maxHeight: 520 },
+    body: { gap: theme.space(5), paddingBottom: theme.space(2) },
+    question: { gap: theme.space(2) },
+    heading: {
+      color: p.color.text,
+      fontSize: theme.font.body,
+      fontWeight: "600",
+      paddingHorizontal: theme.space(1),
+    },
+    detail: {
+      color: p.color.textDim,
+      fontSize: theme.font.small,
+      paddingHorizontal: theme.space(1),
+    },
+    hint: {
+      color: p.color.textFaint,
+      fontSize: theme.font.tiny,
+      paddingHorizontal: theme.space(1),
+    },
+    opts: { gap: theme.space(2) },
+    option: {
+      ...p.outline,
+      borderRadius: theme.radius.md,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(3),
+      minHeight: theme.size.touch,
+      paddingVertical: theme.space(2.5),
+      paddingHorizontal: theme.space(4),
+    },
+    radio: {
+      width: 18,
+      height: 18,
+      borderRadius: 9,
+      borderWidth: 1.5,
+      borderColor: p.color.textDim,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    radioSquare: { borderRadius: 4 },
+    radioDot: { width: 8, height: 8, borderRadius: 4 },
+    optionPressed: { backgroundColor: p.color.surfacePressed },
+    optionMain: { flex: 1, gap: theme.space(0.5) },
+    optionLabel: { color: p.color.text, fontSize: theme.font.body, lineHeight: theme.line.body },
+    optionHint: { color: p.color.textDim, fontSize: theme.font.small, lineHeight: 18 },
+    // Sat on the option's top border, centred on the line, like a legend: an
+    // opaque fill so the dashes stop either side of it.
+    recommendedRoom: { marginTop: BADGE_HEIGHT / 2 + theme.space(1) },
+    badge: {
+      position: "absolute",
+      top: -BADGE_HEIGHT / 2 - 1,
+      right: theme.space(4),
+      height: BADGE_HEIGHT,
+      justifyContent: "center",
+      borderRadius: theme.radius.pill,
+      borderWidth: 1,
+      borderColor: p.color.accent,
+      backgroundColor: p.color.accentSoft,
+      paddingHorizontal: theme.space(2),
+    },
+    badgeText: {
+      color: p.color.accent,
+      fontSize: theme.font.tiny,
+      lineHeight: 14,
+      fontWeight: "600",
+    },
+    input: { flex: 1, color: p.color.text, fontSize: theme.font.body, padding: 0 },
+    submit: { marginTop: theme.space(2) },
+    pressed: { opacity: 0.7 },
+  }),
+);
 
 export const AskUserSheet = memo(AskUserSheetView);

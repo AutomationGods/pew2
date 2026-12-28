@@ -247,7 +247,7 @@ function TurnBody({ turn, onOpenThought, retryPrompt, onRetry, liveIdentity }: T
             hitSlop={touchSlop(theme.space(1.5))}
             style={({ pressed }) => [styles.thoughtToggle, pressed && styles.thoughtPressed]}
           >
-            <Led tone="dim">THOUGHT ›</Led>
+            <Led tone="dim">Thought</Led>
           </Pressable>
         )}
         <ChatImages images={images} />
@@ -257,7 +257,7 @@ function TurnBody({ turn, onOpenThought, retryPrompt, onRetry, liveIdentity }: T
 
   return (
     <View style={styles.agentRow}>
-      {hasText && <MarkdownText text={text} liveIdentity={liveIdentity} />}
+      {hasText && <MarkdownText text={text} tone="reply" liveIdentity={liveIdentity} />}
       <ChatImages images={images} />
     </View>
   );
@@ -319,80 +319,99 @@ function CallTranscript({ call }: { call: CallNote }) {
   );
 }
 
-const makeStyles = themedStyles((p: Palette) => StyleSheet.create({
-  // Pew's globe fills the middle of its box; the rest is room to bounce,
-  // so the box overhangs the old icon's footprint instead of growing the row.
-  pew: { margin: -4 },
-  callCard: {
-    gap: theme.space(1.5),
-    padding: theme.space(3),
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: p.color.border,
-    backgroundColor: p.color.surface,
-  },
-  callHeader: { flexDirection: "row", alignItems: "center", gap: theme.space(1.5), marginBottom: theme.space(0.5) },
-  callHeading: { color: p.color.textDim, fontSize: theme.font.small, fontWeight: "600" },
-  callLine: { color: p.color.text, fontSize: theme.font.small, lineHeight: 19 },
-  callWho: { color: p.color.textFaint, fontWeight: "600" },
-  callWhoUser: { color: p.color.accent, fontWeight: "600" },
-  noteRow: { flexDirection: "row", alignItems: "center", gap: theme.space(3), paddingVertical: theme.space(1) },
-  noteRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: p.color.border },
-  noteText: { color: p.color.textDim, fontSize: theme.font.small, flexShrink: 1, textAlign: "center" },
-  kenBubble: {
-    flex: 1,
-    gap: theme.space(1),
-    backgroundColor: p.color.surface,
-    borderRadius: theme.radius.md,
-    paddingHorizontal: theme.space(3),
-    paddingVertical: theme.space(2),
-  },
-  kenLabel: { color: p.color.textDim, fontSize: theme.font.tiny, fontWeight: "600" },
-  userRow: { width: "100%", minWidth: 0, alignItems: "flex-end" },
-  userBubble: {
-    ...adaptiveUserBubbleStyle,
-    backgroundColor: p.color.surfaceRaised,
-    borderRadius: theme.radius.lg,
-    paddingHorizontal: theme.space(3.5),
-    paddingVertical: theme.space(2.75),
-  },
-  queuedRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.space(1),
-    paddingTop: theme.space(1),
-    paddingRight: theme.space(1),
-  },
-  queuedLabel: { color: p.color.textDim, fontSize: theme.font.small },
-  // Stacked rather than inline: instructions are markdown and may run to
-  // several lines, which would not wrap cleanly beside the token.
-  commandPrompt: { gap: theme.space(1) },
-  agentRow: { width: "100%" },
-  thoughtRow: { width: "100%", alignItems: "flex-start" },
-  // A quiet marker on the agent's own rail, not a control competing with the
-  // reply: no fill, no border, just a label and the affordance to open it.
-  thoughtToggle: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.space(1),
-    paddingVertical: theme.space(0.5),
-  },
-  thoughtPressed: { opacity: 0.6 },
-  systemRow: { width: "100%", gap: theme.space(2) },
-  systemError: { flexDirection: "row", alignItems: "flex-start", gap: theme.space(2) },
-  systemText: { flex: 1 },
-  // Reads as a control rather than as more of the error text: the failure is
-  // the app talking, and this is the one thing to do about it.
-  retryButton: {
-    alignSelf: "flex-start",
-    width: RETRY_SIZE,
-    height: RETRY_SIZE,
-    alignItems: "center",
-    justifyContent: "center",
-    borderRadius: RETRY_SIZE / 2,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: p.color.border,
-    backgroundColor: p.color.surfaceRaised,
-  },
-  retryPressed: { backgroundColor: p.color.surfacePressed },
-}));
+const makeStyles = themedStyles((p: Palette) =>
+  StyleSheet.create({
+    // Pew's globe fills the middle of its box; the rest is room to bounce,
+    // so the box overhangs the old icon's footprint instead of growing the row.
+    pew: { margin: -4 },
+    callCard: {
+      gap: theme.space(1.5),
+      padding: theme.space(3),
+      borderRadius: theme.radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: p.color.border,
+      backgroundColor: p.color.surface,
+    },
+    callHeader: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(1.5),
+      marginBottom: theme.space(0.5),
+    },
+    callHeading: { color: p.color.textDim, fontSize: theme.font.small, fontWeight: "600" },
+    callLine: { color: p.color.text, fontSize: theme.font.small, lineHeight: 19 },
+    callWho: { color: p.color.textFaint, fontWeight: "600" },
+    callWhoUser: { color: p.color.accent, fontWeight: "600" },
+    noteRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(3),
+      paddingVertical: theme.space(1),
+    },
+    noteRule: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: p.color.border },
+    noteText: {
+      color: p.color.textDim,
+      fontSize: theme.font.small,
+      flexShrink: 1,
+      textAlign: "center",
+    },
+    kenBubble: {
+      flex: 1,
+      gap: theme.space(1),
+      backgroundColor: p.color.surface,
+      borderRadius: theme.radius.md,
+      paddingHorizontal: theme.space(3),
+      paddingVertical: theme.space(2),
+    },
+    kenLabel: { color: p.color.textDim, fontSize: theme.font.tiny, fontWeight: "600" },
+    userRow: { width: "100%", minWidth: 0, alignItems: "flex-end" },
+    userBubble: {
+      ...adaptiveUserBubbleStyle,
+      backgroundColor: p.color.surfaceRaised,
+      borderRadius: 20,
+      // The corner nearest you, so a prompt reads as yours without a label.
+      borderBottomRightRadius: 6,
+      paddingHorizontal: theme.space(4),
+      paddingVertical: theme.space(3),
+    },
+    queuedRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(1),
+      paddingTop: theme.space(1),
+      paddingRight: theme.space(1),
+    },
+    queuedLabel: { color: p.color.textDim, fontSize: theme.font.small },
+    // Stacked rather than inline: instructions are markdown and may run to
+    // several lines, which would not wrap cleanly beside the token.
+    commandPrompt: { gap: theme.space(1) },
+    agentRow: { width: "100%" },
+    thoughtRow: { width: "100%", alignItems: "flex-start" },
+    // A quiet marker on the agent's own rail, not a control competing with the
+    // reply: no fill, no border, just a label and the affordance to open it.
+    thoughtToggle: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(1),
+      paddingVertical: theme.space(0.5),
+    },
+    thoughtPressed: { opacity: 0.6 },
+    systemRow: { width: "100%", gap: theme.space(2) },
+    systemError: { flexDirection: "row", alignItems: "flex-start", gap: theme.space(2) },
+    systemText: { flex: 1 },
+    // Reads as a control rather than as more of the error text: the failure is
+    // the app talking, and this is the one thing to do about it.
+    retryButton: {
+      alignSelf: "flex-start",
+      width: RETRY_SIZE,
+      height: RETRY_SIZE,
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: RETRY_SIZE / 2,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: p.color.border,
+      backgroundColor: p.color.surfaceRaised,
+    },
+    retryPressed: { backgroundColor: p.color.surfacePressed },
+  }),
+);

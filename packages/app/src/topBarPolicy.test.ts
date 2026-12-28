@@ -26,11 +26,11 @@ describe("goalToggle", () => {
 });
 
 describe("navAction", () => {
-  test("goal controls win, then new conversation in a thread, else nothing", () => {
+  test("goal controls win, then new conversation in a thread, else settings", () => {
     expect(navAction(true, true)).toBe("goal");
     expect(navAction(true, false)).toBe("goal");
     expect(navAction(false, true)).toBe("new");
-    expect(navAction(false, false)).toBe("none");
+    expect(navAction(false, false)).toBe("settings");
   });
 });
 

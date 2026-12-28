@@ -11,7 +11,13 @@ import { roleColor, workerMood } from "../pew/palette";
 import { elapsedLabel, workerElapsed, type GoalWorker } from "../ggState";
 import { Led } from "./stage/Led";
 import { PressScale } from "./stage/PressScale";
-import Reanimated, { FadeIn, FadeOut, LinearTransition, ZoomIn, ZoomOut } from "react-native-reanimated";
+import Reanimated, {
+  FadeIn,
+  FadeOut,
+  LinearTransition,
+  ZoomIn,
+  ZoomOut,
+} from "react-native-reanimated";
 import { useReducedMotion } from "./useReducedMotion";
 import { useAppActive } from "./useAppActive";
 import { crewClock } from "./crewClock";
@@ -49,7 +55,11 @@ export function CrewRow({ workers: all, onPressWorker }: CrewRowProps) {
   // Tick the tip's clock only while it shows a live worker on screen. With
   // reduced motion it reads the clock once (on opening, or on coming back)
   // rather than counting every second.
-  const clock = crewClock({ showingLive: picked !== undefined && isLive(picked), appActive, reduced: reduce });
+  const clock = crewClock({
+    showingLive: picked !== undefined && isLive(picked),
+    appActive,
+    reduced: reduce,
+  });
   useEffect(() => {
     if (clock === "off") return;
     setNow(Date.now());
@@ -59,7 +69,11 @@ export function CrewRow({ workers: all, onPressWorker }: CrewRowProps) {
   }, [picked, clock]);
 
   const tip = picked
-    ? [picked.agent ?? "worker", picked.activity ?? picked.error ?? picked.state, elapsedLabel(workerElapsed(picked, now))]
+    ? [
+        picked.agent ?? "worker",
+        picked.activity ?? picked.error ?? picked.state,
+        elapsedLabel(workerElapsed(picked, now)),
+      ]
         .filter(Boolean)
         .join(" · ")
     : undefined;
@@ -71,7 +85,11 @@ export function CrewRow({ workers: all, onPressWorker }: CrewRowProps) {
       entering={reduce ? undefined : FadeIn.duration(220)}
       exiting={reduce ? undefined : FadeOut.duration(200)}
     >
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.row}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        contentContainerStyle={styles.row}
+      >
         {workers.map((w, i) => {
           const color = roleColor(w.agent ?? w.name);
           const live = isLive(w);
@@ -81,9 +99,19 @@ export function CrewRow({ workers: all, onPressWorker }: CrewRowProps) {
               key={w.id}
               // Arrives with a little spring, leaves by shrinking away, and the
               // chips beside it slide over to close the gap.
-              entering={reduce ? undefined : ZoomIn.duration(SPRING.arrive.duration).easing(EASE_OUT).delay(Math.min(i, 4) * 40)}
+              entering={
+                reduce
+                  ? undefined
+                  : ZoomIn.duration(SPRING.arrive.duration)
+                      .easing(EASE_OUT)
+                      .delay(Math.min(i, 4) * 40)
+              }
               exiting={reduce ? undefined : ZoomOut.duration(220)}
-              layout={reduce ? undefined : LinearTransition.duration(SPRING.settle.duration).easing(EASE_OUT)}
+              layout={
+                reduce
+                  ? undefined
+                  : LinearTransition.duration(SPRING.settle.duration).easing(EASE_OUT)
+              }
             >
               <PressScale
                 feel="select"
@@ -110,9 +138,12 @@ export function CrewRow({ workers: all, onPressWorker }: CrewRowProps) {
         })}
       </ScrollView>
       {tip && picked && (
-        <Reanimated.View entering={reduce ? undefined : FadeIn.duration(180)} exiting={reduce ? undefined : FadeOut.duration(140)}>
+        <Reanimated.View
+          entering={reduce ? undefined : FadeIn.duration(180)}
+          exiting={reduce ? undefined : FadeOut.duration(140)}
+        >
           <Text style={styles.tip} numberOfLines={1}>
-            {tip.toUpperCase()}
+            {tip}
           </Text>
         </Reanimated.View>
       )}
@@ -120,19 +151,32 @@ export function CrewRow({ workers: all, onPressWorker }: CrewRowProps) {
   );
 }
 
-const makeStyles = themedStyles((p: Palette) => StyleSheet.create({
-  row: { paddingHorizontal: theme.gutter, gap: theme.space(2) },
-  chip: {
-    ...p.outline,
-    flexDirection: "row",
-    alignItems: "center",
-    height: 32,
-    borderRadius: 16,
-    paddingLeft: theme.space(1),
-    paddingRight: theme.space(3),
-    gap: theme.space(1),
-  },
-  pew: { width: 24, height: 24, alignItems: "center", justifyContent: "center", overflow: "visible" },
-  name: { maxWidth: 140 },
-  tip: { color: p.color.textDim, fontSize: 12, marginTop: theme.space(2), paddingHorizontal: theme.gutter },
-}));
+const makeStyles = themedStyles((p: Palette) =>
+  StyleSheet.create({
+    row: { paddingHorizontal: theme.gutter, gap: theme.space(2) },
+    chip: {
+      ...p.outline,
+      flexDirection: "row",
+      alignItems: "center",
+      height: 32,
+      borderRadius: 16,
+      paddingLeft: theme.space(1),
+      paddingRight: theme.space(3),
+      gap: theme.space(1),
+    },
+    pew: {
+      width: 24,
+      height: 24,
+      alignItems: "center",
+      justifyContent: "center",
+      overflow: "visible",
+    },
+    name: { maxWidth: 140 },
+    tip: {
+      color: p.color.textDim,
+      fontSize: 12,
+      marginTop: theme.space(2),
+      paddingHorizontal: theme.gutter,
+    },
+  }),
+);

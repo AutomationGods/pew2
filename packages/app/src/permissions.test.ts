@@ -28,8 +28,12 @@ test("the agent's own wording and choices are used when it sends them", () => {
 });
 
 test("only a permission event reads as one", () => {
-  expect(readPermissionRequest({ kind: "permission_request", requestId: "p3" })?.requestId).toBe("p3");
-  expect(readPermissionRequest({ update: { sessionUpdate: "agent_message_chunk" } })).toBeUndefined();
+  expect(readPermissionRequest({ kind: "permission_request", requestId: "p3" })?.requestId).toBe(
+    "p3",
+  );
+  expect(
+    readPermissionRequest({ update: { sessionUpdate: "agent_message_chunk" } }),
+  ).toBeUndefined();
   // An event with no id is unanswerable, so it is not a request.
   expect(readPermissionRequest({ kind: "permission_request" })).toBeUndefined();
   expect(readPermissionRequest(undefined)).toBeUndefined();
@@ -53,4 +57,23 @@ test("the newest request is the one shown, as it is live", () => {
       { requestId: "p2", params: { toolCall: { title: "Second" } } },
     ]),
   ).toMatchObject({ requestId: "p2", title: "Second" });
+});
+
+test("a vague title still shows what it would run", () => {
+  const read = (title: string, rawInput: unknown) =>
+    toPermissionRequest("p4", { toolCall: { title, rawInput } }).detail;
+  expect(read("Bash", { command: "rm -rf dist" })).toBe("rm -rf dist");
+  expect(read("Shell", { command: ["git", "push"] })).toBe("git push");
+  expect(read("Write file", { file_path: "/code/.env", content: "x" })).toBe("/code/.env");
+  expect(read("Run rm -rf dist", { command: "rm -rf dist" })).toBeUndefined();
+  expect(read("Bash", undefined)).toBeUndefined();
+});
+
+test("characters that would disguise a command are shown", () => {
+  const request = toPermissionRequest("p5", {
+    toolCall: { title: "echo \u202Etxt.sh", rawInput: { command: "rm\u200B -rf /" } },
+  });
+  expect(request.title).toBe("echo \u27E8U+202E\u27E9txt.sh");
+  expect(request.detail).toBe("rm\u27E8U+200B\u27E9 -rf /");
+  expect(toPermissionRequest("p6", { toolCall: { title: "a\n\tb" } }).title).toBe("a\n\tb");
 });

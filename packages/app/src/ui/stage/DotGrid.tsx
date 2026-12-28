@@ -23,7 +23,7 @@ function DotGridView({ fine = false, style }: DotGridProps) {
   const palette = usePalette();
   const color = fine ? palette.stage.fineColor : palette.stage.gridColor;
   const picture = useMemo(() => {
-    if (size.w === 0 || size.h === 0) return null;
+    if (size.w === 0 || size.h === 0 || color === "transparent") return null;
     const recorder = Skia.PictureRecorder();
     const canvas = recorder.beginRecording(Skia.XYWHRect(0, 0, size.w, size.h));
     const paint = Skia.Paint();
@@ -36,6 +36,7 @@ function DotGridView({ fine = false, style }: DotGridProps) {
     return recorder.finishRecordingAsPicture();
   }, [size.w, size.h, step, color, fine]);
 
+  if (color === "transparent") return null;
   return (
     <View
       pointerEvents="none"

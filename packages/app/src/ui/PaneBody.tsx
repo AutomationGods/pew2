@@ -69,18 +69,6 @@ export function PaneBody({
   goals,
   openGoalsDrawer,
 }: Props) {
-  // Why the composer has nothing to talk to.
-  //
-  // "No agents available" was the fallback for every reason `active` was unset,
-  // including the ordinary gap between connecting and the provider list landing
-  // — so a working setup flashed what reads as a hard failure. And when it was
-  // the true cause, it still named neither the reason nor the fix: the agents
-  // are chosen in `pew2 setup`, and nothing on screen said so.
-  const emptyReason = (providerCount: number): string =>
-    providerCount === 0
-      ? "Getting the list of agents..."
-      : "No agents are turned on. Run pew2 setup on your computer to choose some.";
-
   return inThread || daemon.restoreTarget ? (
     // Remounted per conversation so `startRenderingFromBottom` re-arms:
     // each transcript must open on its own newest message, not on the
@@ -126,17 +114,14 @@ export function PaneBody({
   ) : !daemon.loadingSession ? (
     <HomeView
       daemon={daemon}
+      home={home}
       keyboard={keyboard}
       active={active}
       homeWaited={homeWaited}
       reduceMotion={reduceMotion}
-      homeStatus={home.homeStatus}
-      openCarousel={home.openCarousel}
-      pewSmiling={home.pewSmiling}
-      homeChats={home.homeChats}
+      top={threadTop}
+      bottom={threadBottom}
       openSession={openSession}
-      greeting={home.greeting}
-      emptyReason={emptyReason}
       goalsEntry={
         daemon.hasGgCoder && !isGoalsProvider(active?.id)
           ? { running: runningGoalCount(goals), onPress: openGoalsDrawer }

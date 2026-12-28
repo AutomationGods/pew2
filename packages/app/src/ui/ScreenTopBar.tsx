@@ -7,7 +7,7 @@ import { Text, View } from "react-native";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import type { EdgeInsets } from "react-native-safe-area-context";
 import { makeStyles as makeAppStyles } from "../appStyles";
-import type { Provider, useDaemon } from "../useDaemon";
+import type { useDaemon } from "../useDaemon";
 import type { useGoalControls } from "../useGoalControls";
 import { CircleButton } from "./controls";
 import { DotGlyph } from "./stage/DotGlyph";
@@ -15,6 +15,7 @@ import { Ticker } from "./Ticker";
 import { CrewRow } from "./CrewRow";
 import { CanvasCover } from "./CanvasCover";
 import { usePalette } from "./appearance";
+import { theme } from "../theme";
 import {
   callLabel,
   crewState,
@@ -34,20 +35,21 @@ type Palette = ReturnType<typeof usePalette>;
 /** The menu button, with the connection state as a dot on it. */
 function MenuButton({
   daemon,
-  inGoal,
+  width,
   setMenuOpen,
   styles,
   palette,
 }: {
   daemon: Daemon;
-  inGoal: boolean;
+  /** The other side's width, so the title stays centred on the screen. */
+  width: number;
   setMenuOpen: Dispatch<SetStateAction<boolean>>;
   styles: Styles;
   palette: Palette;
 }) {
   const dot = STATUS_DOT[daemon.status];
   return (
-    <View style={inGoal && [styles.navActionsGoal, styles.navLeadGoal]}>
+    <View style={[styles.navSide, { width }]}>
       <CircleButton label={`Open menu. Daemon ${daemon.status}.`} onPress={() => setMenuOpen(true)}>
         <DotGlyph name="menu" size={16} />
       </CircleButton>
@@ -118,14 +120,18 @@ function NavActions({
   goals,
   inThread,
   setNewChatOpen,
+  openConnection,
   voiceAvailable,
   onStartCall,
+  width,
   styles,
   palette,
 }: {
   daemon: Daemon;
   goals: Goals;
   inThread: boolean;
+  openConnection: () => void;
+  width: number;
   setNewChatOpen: Dispatch<SetStateAction<boolean>>;
   voiceAvailable: boolean;
   onStartCall: () => void;
@@ -134,9 +140,14 @@ function NavActions({
 }) {
   const action = navAction(goals.inGoal, inThread);
   return (
-    <View style={[styles.navAction, goals.inGoal && styles.navActionsGoal]}>
+    <View style={[styles.navSide, styles.navActions, { width }]}>
       {action === "goal" && <GoalControls goals={goals} />}
       {action === "new" && <NewChatButton setNewChatOpen={setNewChatOpen} />}
+      {action === "settings" && (
+        <CircleButton label="Settings" onPress={openConnection}>
+          <DotGlyph name="gear" size={16} />
+        </CircleButton>
+      )}
       {voiceAvailable && <CallButton daemon={daemon} onStartCall={onStartCall} palette={palette} />}
     </View>
   );
@@ -151,13 +162,11 @@ function TickerLine({
   goals,
   inThread,
   holdingRestore,
-  active,
 }: {
   daemon: Daemon;
   goals: Goals;
   inThread: boolean;
   holdingRestore: boolean;
-  active: Provider | undefined;
 }) {
   const shown = showsTicker({
     inThread,
@@ -169,7 +178,6 @@ function TickerLine({
   if (!shown) return null;
   return (
     <Ticker
-      color={active?.color}
       working={daemon.busy && !daemon.loadingSession}
       activity={daemon.activity}
       needs={tickerNeeds(daemon.permission, Boolean(goals.askHere))}
@@ -200,10 +208,10 @@ export function ScreenTopBar({
   setNavHeight,
   setMenuOpen,
   setNewChatOpen,
+  openConnection,
   sessionTitle,
   inThread,
   holdingRestore,
-  active,
   voiceAvailable,
   onStartCall,
 }: {
@@ -214,16 +222,19 @@ export function ScreenTopBar({
   setNavHeight: Dispatch<SetStateAction<number>>;
   setMenuOpen: Dispatch<SetStateAction<boolean>>;
   setNewChatOpen: Dispatch<SetStateAction<boolean>>;
+  openConnection: () => void;
   sessionTitle: string;
   inThread: boolean;
   holdingRestore: boolean;
-  active: Provider | undefined;
   /** Live voice is usable on this phone: show the call button. */
   voiceAvailable: boolean;
   onStartCall: () => void;
 }) {
   const palette = usePalette();
   const styles = makeAppStyles(palette);
+  const buttons = (goals.inGoal ? 2 : 1) + (voiceAvailable ? 1 : 0);
+  const side = theme.size.control * buttons + theme.space(1) * (buttons - 1);
+  const onHome = !inThread && !daemon.restoreTarget;
   return (
     <>
       {/* Absolute over the thread: messages scroll beneath the nav and fade
@@ -236,25 +247,32 @@ export function ScreenTopBar({
         <View style={styles.topBar}>
           <MenuButton
             daemon={daemon}
-            inGoal={goals.inGoal}
+            width={side}
             setMenuOpen={setMenuOpen}
             styles={styles}
             palette={palette}
           />
-          <Text
-            style={styles.sessionTitle}
-            numberOfLines={1}
-            ellipsizeMode="tail"
-            accessibilityRole="header"
-            accessibilityLabel={sessionTitle}
-          >
-            {sessionTitle}
-          </Text>
+          {/* Home's headline is its title. */}
+          {onHome ? (
+            <View style={styles.navGap} />
+          ) : (
+            <Text
+              style={styles.sessionTitle}
+              numberOfLines={1}
+              ellipsizeMode="tail"
+              accessibilityRole="header"
+              accessibilityLabel={sessionTitle}
+            >
+              {sessionTitle}
+            </Text>
+          )}
           <NavActions
             daemon={daemon}
             goals={goals}
             inThread={inThread}
             setNewChatOpen={setNewChatOpen}
+            openConnection={openConnection}
+            width={side}
             voiceAvailable={voiceAvailable}
             onStartCall={onStartCall}
             styles={styles}
@@ -266,7 +284,6 @@ export function ScreenTopBar({
           goals={goals}
           inThread={inThread}
           holdingRestore={holdingRestore}
-          active={active}
         />
         <CrewLine daemon={daemon} goals={goals} />
       </View>

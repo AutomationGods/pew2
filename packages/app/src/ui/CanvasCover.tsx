@@ -74,12 +74,18 @@ function CanvasCoverView({ height, edge = "top", style }: CanvasCoverProps) {
   const start = edge === "top" ? { x: 0, y: 0 } : { x: 0, y: 1 };
   const end = edge === "top" ? { x: 0, y: 1 } : { x: 0, y: 0 };
   const locations = [0, solid, 1] as const;
-  const cover = overlays(usePalette());
+  const palette = usePalette();
+  const cover = overlays(palette);
   const tint = blur ? cover.tint : cover.canvas;
 
   return (
     <View
-      style={[styles.container, edge === "top" ? styles.top : styles.bottom, { height: total }, style]}
+      style={[
+        styles.container,
+        edge === "top" ? styles.top : styles.bottom,
+        { height: total },
+        style,
+      ]}
       pointerEvents="none"
     >
       {blur && (
@@ -95,7 +101,11 @@ function CanvasCoverView({ height, edge = "top", style }: CanvasCoverProps) {
             />
           }
         >
-          <BlurView style={StyleSheet.absoluteFill} intensity={BLUR_INTENSITY} tint="dark" />
+          <BlurView
+            style={StyleSheet.absoluteFill}
+            intensity={BLUR_INTENSITY}
+            tint={palette.scheme}
+          />
         </MaskedView>
       )}
       <LinearGradient

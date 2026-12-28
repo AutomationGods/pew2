@@ -348,7 +348,7 @@ function Screen() {
       <StatusBar style="light" />
       {VIEW === "home" ? (
         <View style={[styles.home, { paddingBottom: dock }]}>
-          <HomeGreeting providerId="ggcoder" busy={false} text="What are we building today?" />
+          <HomeGreeting busy={false} text="What are we building today?" />
         </View>
       ) : (
         <ChatThread

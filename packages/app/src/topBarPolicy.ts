@@ -23,11 +23,11 @@ export function goalToggle(paused: boolean) {
 
 /**
  * What sits beside the title: a goal's two controls, a new-conversation button
- * once a conversation is open, or nothing on home.
+ * once a conversation is open, or settings on home.
  */
-export function navAction(inGoal: boolean, inThread: boolean): "goal" | "new" | "none" {
+export function navAction(inGoal: boolean, inThread: boolean): "goal" | "new" | "settings" {
   if (inGoal) return "goal";
-  return inThread ? "new" : "none";
+  return inThread ? "new" : "settings";
 }
 
 export function callLabel(sessionId: string | undefined): string {

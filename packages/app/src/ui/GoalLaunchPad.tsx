@@ -55,7 +55,15 @@ const RING_BOX = Math.ceil(KEN_RADIUS * RING_SCALE * 2 + 48);
  * drawn round where he sits); let go early and it drains; hold to the end and
  * he blows. With Reduce Motion or a screen reader it is a plain button.
  */
-export function LaunchPad({ ready, pending, plain, fx, onFire, onLaunch, onScene }: {
+export function LaunchPad({
+  ready,
+  pending,
+  plain,
+  fx,
+  onFire,
+  onLaunch,
+  onScene,
+}: {
   ready: boolean;
   pending: boolean;
   plain: boolean;
@@ -110,13 +118,17 @@ export function LaunchPad({ ready, pending, plain, fx, onFire, onLaunch, onScene
     haptics.tap();
     if (!plain) sounds.charge(fx.charge.value, HOLD_MS);
     const { charge, burst } = fx;
-    charge.value = withTiming(1, { duration: HOLD_MS * (1 - charge.value), easing: Easing.linear }, (done) => {
-      if (!done) return;
-      // The blast starts here, on the UI thread, on the very frame the charge
-      // completes; React hears about it after.
-      burst.value = 0;
-      runOnJS(onFire)();
-    });
+    charge.value = withTiming(
+      1,
+      { duration: HOLD_MS * (1 - charge.value), easing: Easing.linear },
+      (done) => {
+        if (!done) return;
+        // The blast starts here, on the UI thread, on the very frame the charge
+        // completes; React hears about it after.
+        burst.value = 0;
+        runOnJS(onFire)();
+      },
+    );
   };
   const release = () => {
     if (plain || fx.burst.value >= 0) return;
@@ -151,7 +163,11 @@ export function LaunchPad({ ready, pending, plain, fx, onFire, onLaunch, onScene
     const t = fx.clock.value;
     return {
       opacity: fx.burst.value >= COVER_LAG_S ? 0 : 1,
-      transform: [{ translateX: fxShake(t, c) }, { translateY: fxShake(t + 0.37, c) * 0.6 }, { scale: fxKenScale(c) }],
+      transform: [
+        { translateX: fxShake(t, c) },
+        { translateY: fxShake(t + 0.37, c) * 0.6 },
+        { scale: fxKenScale(c) },
+      ],
     };
   });
 
@@ -180,13 +196,25 @@ export function LaunchPad({ ready, pending, plain, fx, onFire, onLaunch, onScene
       <View style={styles.ring}>
         <Reanimated.View style={kenStyle}>
           <View ref={ken} collapsable={false} onLayout={measure}>
-            <Pew size={KEN_SIZE} mood={holding || pending ? "working" : "happy"} color={KEN_COLOR} accessibilityLabel="Ken" />
+            <Pew
+              size={KEN_SIZE}
+              mood={holding || pending ? "working" : "happy"}
+              color={KEN_COLOR}
+              accessibilityLabel="Ken"
+            />
           </View>
         </Reanimated.View>
       </View>
-      <Led tone={ready ? "agent" : "dim"} color={ready ? KEN_COLOR : undefined} numberOfLines={1}>{caption}</Led>
+      <Led tone={ready ? "agent" : "dim"} color={ready ? KEN_COLOR : undefined} numberOfLines={1}>
+        {caption}
+      </Led>
       {plain && (
-        <StageButton color={KEN_COLOR} disabled={!ready} feel="sent" label={pending ? "Launching…" : "Launch goal"} onPress={onLaunch} />
+        <StageButton
+          disabled={!ready}
+          feel="sent"
+          label={pending ? "Launching…" : "Launch goal"}
+          onPress={onLaunch}
+        />
       )}
     </Pressable>
   );
@@ -194,7 +222,13 @@ export function LaunchPad({ ready, pending, plain, fx, onFire, onLaunch, onScene
 
 const styles = StyleSheet.create({
   // The hold area: everything under the title, so a thumb can't miss it.
-  pad: { flex: 1, alignSelf: "stretch", alignItems: "center", justifyContent: "center", gap: theme.space(4) },
+  pad: {
+    flex: 1,
+    alignSelf: "stretch",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: theme.space(4),
+  },
   padOff: { opacity: 0.45 },
   ring: { width: RING_BOX, height: RING_BOX, alignItems: "center", justifyContent: "center" },
 });

@@ -55,7 +55,6 @@ import { useReducedMotion } from "./useReducedMotion";
 import { Pew } from "../pew/Pew";
 import type { PewMood } from "../pew/engine";
 import { Led } from "./stage/Led";
-import { DotGrid } from "./stage/DotGrid";
 import { useAgentColor } from "./stage/agentColor";
 import { usePalette } from "./appearance";
 import { themedStyles, type Palette } from "../palette";
@@ -81,9 +80,8 @@ interface SheetProps {
   /** Accessible name for the scrim and close button. */
   dismissLabel?: string;
   /**
-   * Stage's Terminal header: an LED strip with a small Pew and this label in
-   * dot-matrix type, and the title on its own line under it. Without a label
-   * the strip carries the title itself, so every sheet gets the strip.
+   * The small line beside Pew, with the title on its own line under it.
+   * Without a label that line carries the title itself.
    */
   label?: string;
   /** The strip's LED tone: attention for a sheet that blocks the agent. */
@@ -162,7 +160,18 @@ const SHEET_PAD = theme.space(5);
 /** The strip's Pew: chip-sized, with room in its box to bounce. */
 const STRIP_PEW = 40;
 
-function SheetView({ visible, title, onClose, onBack, dismissLabel, label, labelTone, pewMood, keepKeyboard = false, children }: SheetProps) {
+function SheetView({
+  visible,
+  title,
+  onClose,
+  onBack,
+  dismissLabel,
+  label,
+  labelTone,
+  pewMood,
+  keepKeyboard = false,
+  children,
+}: SheetProps) {
   const palette = usePalette();
   const styles = makeStyles(palette);
   const insets = useSafeAreaInsets();
@@ -230,9 +239,7 @@ function SheetView({ visible, title, onClose, onBack, dismissLabel, label, label
 
   useEffect(() => {
     if (visible) {
-      progress.value = reduceMotion
-        ? withTiming(1, INSTANT)
-        : withSpring(1, ARRIVE);
+      progress.value = reduceMotion ? withTiming(1, INSTANT) : withSpring(1, ARRIVE);
       return;
     }
     progress.value = withTiming(0, reduceMotion ? INSTANT : DEPART, (finished) => {
@@ -362,17 +369,19 @@ function SheetView({ visible, title, onClose, onBack, dismissLabel, label, label
           <View collapsable={false}>
             <View style={[styles.grabber, { backgroundColor: palette.color.textFaint }]} />
 
-            {/* The Terminal strip: Pew and an LED label on a dotted panel, the
-                way a machine labels its own displays. Full-bleed across the
-                card, ruled off with a dash. */}
-            <View style={[styles.strip, { backgroundColor: palette.stage.strip, borderColor: palette.stage.dash }]}>
-              <DotGrid fine />
+            <View style={styles.strip}>
               {onBack ? (
                 <CircleButton key="back" label="Back" onPress={onBack} size={36}>
                   <CrossfadeIcon name="back" />
                 </CircleButton>
               ) : null}
-              <Pew size={STRIP_PEW} mood={pewMood ?? (onClose ? "idle" : "talking")} color={agentColor} paused={!visible} style={styles.stripPew} />
+              <Pew
+                size={STRIP_PEW}
+                mood={pewMood ?? (onClose ? "idle" : "talking")}
+                color={agentColor}
+                paused={!visible}
+                style={styles.stripPew}
+              />
               <View style={styles.stripLabel}>
                 <Led tone={labelTone === "attention" ? "attention" : "agent"}>{label ?? title}</Led>
               </View>
@@ -402,7 +411,12 @@ function SheetView({ visible, title, onClose, onBack, dismissLabel, label, label
         </GestureDetector>
 
         {/* Contents resolve in on each open, after the card starts to land. */}
-        <Dissolve dissolveKey={visible ? "open" : "closed"} enabled={visible} delay={60} style={styles.dissolveBody}>
+        <Dissolve
+          dissolveKey={visible ? "open" : "closed"}
+          enabled={visible}
+          delay={60}
+          style={styles.dissolveBody}
+        >
           {children}
         </Dissolve>
       </Animated.View>
@@ -450,7 +464,11 @@ function CrossfadeTitle({ title }: { title: string }) {
   const style = useAnimatedStyle(() => ({ opacity: fade.value }));
 
   return (
-    <Animated.Text style={[styles.title, { color: palette.color.text }, style]} numberOfLines={1} accessibilityRole="header">
+    <Animated.Text
+      style={[styles.title, { color: palette.color.text }, style]}
+      numberOfLines={1}
+      accessibilityRole="header"
+    >
       {rendered}
     </Animated.Text>
   );
@@ -470,77 +488,71 @@ function CrossfadeIcon({ name }: { name: DotGlyphName }) {
   );
 }
 
-const makeStyles = themedStyles((p: Palette) => StyleSheet.create({
-  dissolveBody: { flexShrink: 1 },
-  host: { ...StyleSheet.absoluteFillObject, zIndex: 20, justifyContent: "flex-end" },
-  scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },
-  // Inset left and right so the thread stays visible down both sides, but sat
-  // on the bottom edge: a sheet rises *from* the screen edge, and a gap under
-  // it would leave the home indicator stranded on the conversation behind.
-  // Square where it meets that edge, for the same reason — rounding a corner
-  // there implies a boundary the sheet does not actually have.
-  // Content sits on one rail with the title: the sheet's own padding. A sheet's
-  // body adds no horizontal padding of its own.
-  sheet: {
-    marginHorizontal: theme.gutter,
-    backgroundColor: p.color.surface,
-    borderTopLeftRadius: theme.radius.pane,
-    borderTopRightRadius: theme.radius.pane,
-    paddingHorizontal: SHEET_PAD,
-  },
-  grabber: {
-    alignSelf: "center",
-    width: 36,
-    height: 4,
-    borderRadius: 2,
-    backgroundColor: p.color.textFaint,
-    marginTop: theme.space(2),
-  },
-  // Full-bleed across the card: the sheet's own padding is cancelled so the
-  // strip's texture and rule reach both edges.
-  // A panel inside the card, rounded and inset STRIP_INSET from its edges.
-  // It used to run edge to edge as a square block, and sat high enough that
-  // the card's rounded top corners curved in past it: its corners poked out.
-  strip: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginHorizontal: -(SHEET_PAD - STRIP_INSET),
-    marginTop: theme.space(2),
-    borderRadius: theme.radius.lg,
-    ...p.outline,
-    // Pew's globe fills the middle ~60% of its box, so the box starts 8pt
-    // short of the rail and the globe's edge lands on it. The close button's
-    // edge lands 4pt inside the right rail.
-    paddingLeft: SHEET_PAD - 8 - STRIP_INSET,
-    paddingRight: SHEET_PAD - 4 - STRIP_INSET,
-    // Breathing room above and below the 36pt buttons, so the close/back never
-    // touches the strip's edge or the dashed rule under it. Every sheet.
-    minHeight: 56,
-    paddingVertical: theme.space(2.5),
-    backgroundColor: p.stage.strip,
-    overflow: "hidden",
-  },
-  stripPew: { marginVertical: -4 },
-  stripLabel: { flex: 1, minWidth: 0 },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingTop: theme.space(4),
-    paddingBottom: theme.space(3),
-  },
-  headerGap: { height: theme.space(3) },
-  headerSpacer: { width: 36 },
-  // Left-aligned on the sheet's rail with everything under it; one line, so
-  // a long title truncates instead of pushing the content down.
-  title: {
-    flex: 1,
-    minWidth: 0,
-    color: p.color.text,
-    fontSize: 19,
-    lineHeight: 24,
-    fontWeight: "600",
-  },
-}));
+const makeStyles = themedStyles((p: Palette) =>
+  StyleSheet.create({
+    dissolveBody: { flexShrink: 1 },
+    host: { ...StyleSheet.absoluteFillObject, zIndex: 20, justifyContent: "flex-end" },
+    scrim: { flex: 1, backgroundColor: "rgba(0,0,0,0.55)" },
+    // Inset left and right so the thread stays visible down both sides, but sat
+    // on the bottom edge: a sheet rises *from* the screen edge, and a gap under
+    // it would leave the home indicator stranded on the conversation behind.
+    // Square where it meets that edge, for the same reason — rounding a corner
+    // there implies a boundary the sheet does not actually have.
+    // Content sits on one rail with the title: the sheet's own padding. A sheet's
+    // body adds no horizontal padding of its own.
+    sheet: {
+      marginHorizontal: theme.gutter,
+      backgroundColor: p.color.surface,
+      borderTopLeftRadius: theme.radius.pane,
+      borderTopRightRadius: theme.radius.pane,
+      paddingHorizontal: SHEET_PAD,
+    },
+    grabber: {
+      alignSelf: "center",
+      width: 36,
+      height: 4,
+      borderRadius: 2,
+      backgroundColor: p.color.textFaint,
+      marginTop: theme.space(2),
+    },
+    // Pew, the sheet's label and its close button, on the sheet itself.
+    strip: {
+      flexDirection: "row",
+      alignItems: "center",
+      marginHorizontal: -(SHEET_PAD - STRIP_INSET),
+      marginTop: theme.space(2),
+      // Pew's globe fills the middle ~60% of its box, so the box starts 8pt
+      // short of the rail and the globe's edge lands on it. The close button's
+      // edge lands 4pt inside the right rail.
+      paddingLeft: SHEET_PAD - 8 - STRIP_INSET,
+      paddingRight: SHEET_PAD - 4 - STRIP_INSET,
+      // Breathing room above and below the 36pt buttons, so the close/back never
+      // crowds the title under it. Every sheet.
+      minHeight: 56,
+      paddingVertical: theme.space(2.5),
+    },
+    stripPew: { marginVertical: -4 },
+    stripLabel: { flex: 1, minWidth: 0 },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      paddingTop: theme.space(4),
+      paddingBottom: theme.space(3),
+    },
+    headerGap: { height: theme.space(3) },
+    headerSpacer: { width: 36 },
+    // Left-aligned on the sheet's rail with everything under it; one line, so
+    // a long title truncates instead of pushing the content down.
+    title: {
+      flex: 1,
+      minWidth: 0,
+      color: p.color.text,
+      fontSize: 19,
+      lineHeight: 24,
+      fontWeight: "600",
+    },
+  }),
+);
 
 /** The card the sheet's content sits in: one rounded, clipped raised surface. */
 export const sheetCardStyle = {

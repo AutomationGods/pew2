@@ -38,8 +38,10 @@ const KIND_ICON: Record<ToolKind, keyof typeof Ionicons.glyphMap> = {
 function StatusGlyph({ status }: { status: ToolCard["status"] }) {
   const palette = usePalette();
   const styles = makeStyles(palette);
-  if (status === "completed") return <Ionicons name="checkmark" size={14} color={palette.color.success} />;
-  if (status === "failed") return <Ionicons name="alert-circle" size={14} color={palette.color.danger} />;
+  if (status === "completed")
+    return <Ionicons name="checkmark" size={14} color={palette.color.success} />;
+  if (status === "failed")
+    return <Ionicons name="alert-circle" size={14} color={palette.color.danger} />;
   return <ActivityIndicator size="small" color={palette.color.textDim} style={styles.spinner} />;
 }
 
@@ -60,7 +62,10 @@ function DiffView({ diff }: { diff: DiffSummary }) {
           ) : (
             <Text
               key={index}
-              style={[styles.mono, line.kind === "add" ? styles.add : line.kind === "del" ? styles.del : styles.ctx]}
+              style={[
+                styles.mono,
+                line.kind === "add" ? styles.add : line.kind === "del" ? styles.del : styles.ctx,
+              ]}
             >
               {line.kind === "add" ? "+ " : line.kind === "del" ? "- " : "  "}
               {line.text}
@@ -95,7 +100,9 @@ function ToolCallCardView({ tool }: { tool: ToolCard }) {
         <Ionicons name={KIND_ICON[tool.kind]} size={14} color={palette.color.textDim} />
         <Text style={styles.title} numberOfLines={1}>
           {tool.title}
-          {tool.target && !tool.title.includes(tool.target.split("/").pop() ?? tool.target) ? <Text style={styles.target}>{`  ${tool.target}`}</Text> : null}
+          {tool.target && !tool.title.includes(tool.target.split("/").pop() ?? tool.target) ? (
+            <Text style={styles.target}>{`  ${tool.target}`}</Text>
+          ) : null}
         </Text>
         {counts && (
           <View style={styles.counts}>
@@ -105,7 +112,11 @@ function ToolCallCardView({ tool }: { tool: ToolCard }) {
         )}
         <StatusGlyph status={tool.status} />
         {hasDetail && (
-          <Ionicons name={open ? "chevron-up" : "chevron-down"} size={12} color={palette.color.textFaint} />
+          <Ionicons
+            name={open ? "chevron-up" : "chevron-down"}
+            size={12}
+            color={palette.color.textFaint}
+          />
         )}
       </Pressable>
       {open && (
@@ -116,11 +127,19 @@ function ToolCallCardView({ tool }: { tool: ToolCard }) {
               <Text style={[styles.mono, styles.code, styles.ctx]}>{tool.input}</Text>
             </View>
           ) : null}
-          {tool.diffs?.map((diff, index) => <DiffView key={`${diff.path}:${index}`} diff={diff} />)}
+          {tool.diffs?.map((diff, index) => (
+            <DiffView key={`${diff.path}:${index}`} diff={diff} />
+          ))}
           {tool.output ? (
             <View style={styles.block}>
               <Text style={styles.blockLabel}>Output</Text>
-              <Text style={[styles.mono, styles.code, tool.status === "failed" ? styles.del : styles.ctx]}>
+              <Text
+                style={[
+                  styles.mono,
+                  styles.code,
+                  tool.status === "failed" ? styles.del : styles.ctx,
+                ]}
+              >
                 {tool.output}
               </Text>
             </View>
@@ -133,45 +152,47 @@ function ToolCallCardView({ tool }: { tool: ToolCard }) {
 
 export const ToolCallCard = memo(ToolCallCardView, (before, after) => before.tool === after.tool);
 
-const makeStyles = themedStyles((p: Palette) => StyleSheet.create({
-  card: {
-    width: "100%",
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: p.color.border,
-    backgroundColor: p.color.surface,
-    overflow: "hidden",
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.space(1.5),
-    paddingHorizontal: theme.space(2.5),
-    paddingVertical: theme.space(1.75),
-  },
-  pressed: { backgroundColor: p.color.surfacePressed },
-  title: { flex: 1, color: p.color.text, fontSize: theme.font.small },
-  target: { color: p.color.textDim },
-  counts: { flexDirection: "row", gap: theme.space(1) },
-  spinner: { transform: [{ scale: 0.7 }], width: 14, height: 14 },
-  body: {
-    gap: theme.space(2),
-    paddingHorizontal: theme.space(2.5),
-    paddingBottom: theme.space(2.5),
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: p.color.border,
-    paddingTop: theme.space(2),
-  },
-  block: { gap: theme.space(1) },
-  blockLabel: { color: p.color.textDim, fontSize: theme.font.tiny, fontWeight: "600" },
-  code: {
-    backgroundColor: p.color.bg,
-    borderRadius: theme.radius.sm,
-    padding: theme.space(2),
-  },
-  mono: { fontFamily: monospace, fontSize: theme.font.tiny, lineHeight: 16 },
-  ctx: { color: p.color.textDim },
-  add: { color: p.color.success, backgroundColor: "rgba(127,232,154,0.08)" },
-  del: { color: p.color.danger, backgroundColor: "rgba(255,107,96,0.08)" },
-  gap: { color: p.color.textFaint },
-}));
+const makeStyles = themedStyles((p: Palette) =>
+  StyleSheet.create({
+    card: {
+      width: "100%",
+      borderRadius: theme.radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: p.color.border,
+      backgroundColor: p.color.surface,
+      overflow: "hidden",
+    },
+    header: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(1.5),
+      paddingHorizontal: theme.space(2.5),
+      paddingVertical: theme.space(1.75),
+    },
+    pressed: { backgroundColor: p.color.surfacePressed },
+    title: { flex: 1, color: p.color.text, fontSize: theme.font.small },
+    target: { color: p.color.textDim },
+    counts: { flexDirection: "row", gap: theme.space(1) },
+    spinner: { transform: [{ scale: 0.7 }], width: 14, height: 14 },
+    body: {
+      gap: theme.space(2),
+      paddingHorizontal: theme.space(2.5),
+      paddingBottom: theme.space(2.5),
+      borderTopWidth: StyleSheet.hairlineWidth,
+      borderTopColor: p.color.border,
+      paddingTop: theme.space(2),
+    },
+    block: { gap: theme.space(1) },
+    blockLabel: { color: p.color.textDim, fontSize: theme.font.tiny, fontWeight: "600" },
+    code: {
+      backgroundColor: p.color.bg,
+      borderRadius: theme.radius.sm,
+      padding: theme.space(2),
+    },
+    mono: { fontFamily: monospace, fontSize: theme.font.tiny, lineHeight: 16 },
+    ctx: { color: p.color.textDim },
+    add: { color: p.diff.addText, backgroundColor: p.diff.addFill },
+    del: { color: p.diff.delText, backgroundColor: p.diff.delFill },
+    gap: { color: p.color.textFaint },
+  }),
+);

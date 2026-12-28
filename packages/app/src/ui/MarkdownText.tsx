@@ -9,8 +9,8 @@ import Markdown, {
   type RenderFunction,
   type RenderRules,
 } from "react-native-markdown-renderer";
-import { theme } from "../theme";
-import { DARK_PALETTE, type Palette } from "../palette";
+import { proseFace, theme } from "../theme";
+import { DARK_PALETTE, themedStyles, type Palette } from "../palette";
 import { usePalette } from "./appearance";
 import { ChatImage } from "./ChatImage";
 import { isDisplayableImage } from "../images";
@@ -21,7 +21,7 @@ import { fencedCodeContainerStyle, fencedCodeTextStyle } from "./markdownCodeSty
 import { boundedMarkdownParagraphStyle, boundedMarkdownRootStyle } from "./messageLayoutStyles";
 import { hasFence, holdOpenInlineCode, splitMarkdownBlocks } from "./markdownBlocks";
 
-export type MarkdownTone = "body" | "thought" | "system";
+export type MarkdownTone = "body" | "reply" | "thought" | "system";
 
 const BLOCK_GAP = theme.space(2.5);
 // Read once so markdown style maps remain stable plain objects.
@@ -103,11 +103,7 @@ export const markdownRules: Partial<RenderRules> = {
   // Plain text, deliberately: a hold on a message opens the copy menu (`copyMenu.ts`),
   // and native selection would fight that gesture.
   textgroup: (node, children, _parents, styles) =>
-    createElement(
-      Text,
-      { ["key"]: node.key, style: styles.text as never },
-      children,
-    ),
+    createElement(Text, { ["key"]: node.key, style: styles.text as never }, children),
   // A paragraph must be one measured Text block. The library's default uses a
   // wrapping row of Text children; inside a list that row reports one-line
   // height while its text paints several lines, so following items overlap it.
@@ -116,11 +112,7 @@ export const markdownRules: Partial<RenderRules> = {
   paragraph: (node, children, _parents, styles) =>
     hasImageChild(node)
       ? createElement(View, { ["key"]: node.key, style: styles.paragraph as never }, children)
-      : createElement(
-          Text,
-          { ["key"]: node.key, style: styles.paragraph as never },
-          children,
-        ),
+      : createElement(Text, { ["key"]: node.key, style: styles.paragraph as never }, children),
   code_block: renderCodeBlock,
   fence: renderCodeBlock,
   image: renderImage,
@@ -128,11 +120,7 @@ export const markdownRules: Partial<RenderRules> = {
   // output to a web view or leaving the renderer's unstyled black fallback.
   html_block: renderCodeBlock,
   html_inline: (node, _children, _parents, styles) =>
-    createElement(
-      Text,
-      { ["key"]: node.key, style: styles.codeInline as never },
-      node.content,
-    ),
+    createElement(Text, { ["key"]: node.key, style: styles.codeInline as never }, node.content),
 };
 
 function stylesFor(
@@ -140,8 +128,9 @@ function stylesFor(
   color: string,
   fontSize: number,
   lineHeight: number,
-  italic = false,
+  { italic = false, family }: { italic?: boolean; family?: string } = {},
 ): Partial<MarkdownStyles> {
+  const face = family ? { fontFamily: family } : {};
   return {
     // No negative margin here, unlike the single-render version this replaced.
     // Each block now carries its own trailing `BLOCK_GAP`, and the cancellation
@@ -149,9 +138,16 @@ function stylesFor(
     // wrapper around all of them — applied per block it would instead collapse
     // the gap between every pair of paragraphs.
     root: boundedMarkdownRootStyle,
-    text: { color, fontSize, lineHeight, ...(italic ? { fontStyle: "italic" as const } : {}) },
+    text: {
+      color,
+      fontSize,
+      lineHeight,
+      ...face,
+      ...(italic ? { fontStyle: "italic" as const } : {}),
+    },
     paragraph: {
       color,
+      ...face,
       fontSize,
       lineHeight,
       ...boundedMarkdownParagraphStyle,
@@ -247,8 +243,8 @@ function stylesFor(
       fontSize,
       lineHeight,
     },
-    listUnorderedItemText: { color, fontSize, lineHeight },
-    listOrderedItemText: { color, fontSize, lineHeight },
+    listUnorderedItemText: { color, ...face, fontSize, lineHeight },
+    listOrderedItemText: { color, ...face, fontSize, lineHeight },
     hr: {
       height: StyleSheetHairline,
       backgroundColor: c.border,
@@ -298,23 +294,23 @@ function stylesFor(
 
 // Kept outside render: the markdown renderer memoises its AST renderer by the
 // identity of these objects while streamed chunks update only the source text.
-export function markdownStylesFor(palette: Palette): Record<MarkdownTone, Partial<MarkdownStyles>> {
-  const c = palette.color;
-  return {
-    body: stylesFor(c, c.text, theme.font.body, theme.line.body),
-    thought: stylesFor(c, c.textDim, 14, 21, true),
-    system: stylesFor(c, c.danger, theme.font.small, 20),
-  };
-}
+export const markdownStylesFor = themedStyles(
+  (palette: Palette): Record<MarkdownTone, Partial<MarkdownStyles>> => {
+    const c = palette.color;
+    const prose = proseFace(palette.scheme);
+    return {
+      body: stylesFor(c, c.text, theme.font.body, theme.line.body),
+      reply: stylesFor(c, c.text, prose.fontSize, prose.lineHeight, { family: prose.fontFamily }),
+      // Reasoning reads as notes in the margin: italic, a touch larger than
+      // small type so a long one is comfortable to read in the thought sheet.
+      thought: stylesFor(c, c.textDim, 14, 21, { italic: true }),
+      system: stylesFor(c, c.danger, theme.font.small, 20),
+    };
+  },
+);
 
 /** Default (dark) styles, for callers outside the appearance provider. */
-export const markdownStyles: Record<MarkdownTone, Partial<MarkdownStyles>> = {
-  body: stylesFor(DARK_PALETTE.color, theme.color.text, theme.font.body, theme.line.body),
-  // Reasoning reads as notes in the margin: italic, a touch larger than
-  // small type so a long one is comfortable to read in the thought sheet.
-  thought: stylesFor(DARK_PALETTE.color, theme.color.textDim, 14, 21, true),
-  system: stylesFor(DARK_PALETTE.color, theme.color.danger, theme.font.small, 20),
-};
+export const markdownStyles = markdownStylesFor(DARK_PALETTE);
 
 /**
  * Opening a link from a message.
@@ -388,8 +384,17 @@ const MarkdownBlock = memo(function MarkdownBlock({
 }) {
   const palette = usePalette();
   // One object per palette, so the renderer's identity memo still holds while streaming.
-  const style = useMemo(() => (palette === DARK_PALETTE ? markdownStyles : markdownStylesFor(palette))[tone], [palette, tone]);
-  if (live) return <StreamingMarkdown source={source} animate={animate} rules={markdownRules as RenderRules} style={style} onLinkPress={openLink} />;
+  const style = markdownStylesFor(palette)[tone];
+  if (live)
+    return (
+      <StreamingMarkdown
+        source={source}
+        animate={animate}
+        rules={markdownRules as RenderRules}
+        style={style}
+        onLinkPress={openLink}
+      />
+    );
   return (
     <Markdown
       rules={markdownRules as RenderRules}
@@ -404,7 +409,18 @@ const MarkdownBlock = memo(function MarkdownBlock({
   );
 });
 
-function GrowingMarkdownTextView({ text, tone = "body", liveIdentity }: { text: string; tone?: MarkdownTone; liveIdentity?: string }) {
+/** Tones an agent streams into, revealed at reading pace. */
+const PACED: ReadonlySet<MarkdownTone> = new Set(["body", "reply"]);
+
+function GrowingMarkdownTextView({
+  text,
+  tone = "body",
+  liveIdentity,
+}: {
+  text: string;
+  tone?: MarkdownTone;
+  liveIdentity?: string;
+}) {
   const [touchedIdentity, setTouchedIdentity] = useState<string>();
   const completeBlocks = useMemo(() => splitMarkdownBlocks(text), [text]);
   // A fenced block stays authoritative: characters are never paced inside it.
@@ -412,7 +428,8 @@ function GrowingMarkdownTextView({ text, tone = "body", liveIdentity }: { text: 
   // switch the whole paragraph off, which was most agent replies); a span that
   // is only half revealed is held back until it is whole (`holdOpenInlineCode`).
   const hasCode = hasFence(completeBlocks.at(-1) ?? "");
-  const live = tone === "body" && liveIdentity !== undefined && touchedIdentity !== liveIdentity && !hasCode;
+  const live =
+    PACED.has(tone) && liveIdentity !== undefined && touchedIdentity !== liveIdentity && !hasCode;
   const smooth = useSmoothText(text, liveIdentity ?? "history", live);
   const revealed = useMemo(
     () => (live && smooth.animating ? holdOpenInlineCode(smooth.text) : smooth.text),
@@ -424,7 +441,13 @@ function GrowingMarkdownTextView({ text, tone = "body", liveIdentity }: { text: 
   const blocks = useMemo(() => splitMarkdownBlocks(revealed), [revealed]);
 
   return (
-    <View style={blockLayout.root} accessibilityLiveRegion="none" onTouchStart={() => { if (liveIdentity) setTouchedIdentity(liveIdentity); }}>
+    <View
+      style={blockLayout.root}
+      accessibilityLiveRegion="none"
+      onTouchStart={() => {
+        if (liveIdentity) setTouchedIdentity(liveIdentity);
+      }}
+    >
       {blocks.map((source, index) => (
         <MarkdownBlock
           // Index, deliberately. Blocks are an ordered decomposition of one
@@ -464,11 +487,19 @@ const blockLayout = StyleSheet.create({
  */
 function SettledMarkdownText({ text, tone }: { text: string; tone: MarkdownTone }) {
   const blocks = useMemo(() => splitMarkdownBlocks(text), [text]);
-  return <View style={blockLayout.root}>{blocks.map((source, index) => <MarkdownBlock key={index} source={source} tone={tone} />)}</View>;
+  return (
+    <View style={blockLayout.root}>
+      {blocks.map((source, index) => (
+        <MarkdownBlock key={index} source={source} tone={tone} />
+      ))}
+    </View>
+  );
 }
 function MarkdownTextView(props: { text: string; tone?: MarkdownTone; liveIdentity?: string }) {
-  return props.liveIdentity && (props.tone ?? "body") === "body"
-    ? <GrowingMarkdownTextView key={props.liveIdentity} {...props} />
-    : <SettledMarkdownText text={props.text} tone={props.tone ?? "body"} />;
+  return props.liveIdentity && PACED.has(props.tone ?? "body") ? (
+    <GrowingMarkdownTextView key={props.liveIdentity} {...props} />
+  ) : (
+    <SettledMarkdownText text={props.text} tone={props.tone ?? "body"} />
+  );
 }
 export const MarkdownText = memo(MarkdownTextView);

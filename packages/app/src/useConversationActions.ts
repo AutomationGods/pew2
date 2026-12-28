@@ -141,8 +141,7 @@ export function useConversationActions({
     (cwd?: string) => {
       // Same split as `openSession`: closing the drawer commits on its own so
       // its slide starts on the tap, and leaving the conversation (the whole
-      // home screen mounts in its place: the hero Pew, its glow, the recent
-      // cards) renders behind it as a transition. Together in one batch, the
+      // home screen mounts in its place, with its board of chats) renders behind it as a transition. Together in one batch, the
       // drawer sat still until home had finished building, then slid.
       setMenuOpen(false);
       setNewChatOpen(false);

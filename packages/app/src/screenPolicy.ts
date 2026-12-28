@@ -126,6 +126,11 @@ function autopilotSelector(on: boolean, reviewing: boolean, toggle: () => void):
   };
 }
 
+/** Home's first pill: which agent the next chat goes to. */
+export function agentSelector(name: string, open: () => void): ComposerSelector {
+  return { id: "agent", value: name, label: `Agent: ${name}`, onPress: open };
+}
+
 /** The composer's pills: model, then mode (not for GG agents), then autopilot. */
 export function composerSelectors(input: {
   model: ConfigOption | undefined;

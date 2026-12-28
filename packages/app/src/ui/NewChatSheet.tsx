@@ -56,7 +56,8 @@ const CREATE_CELL = { create: true } as const;
 type GridCell = Project | typeof BROWSE_CELL | typeof CREATE_CELL;
 const isBrowse = (cell: GridCell): cell is typeof BROWSE_CELL => "browse" in cell;
 const isCreate = (cell: GridCell): cell is typeof CREATE_CELL => "create" in cell;
-const cellKey = (cell: GridCell) => (isBrowse(cell) ? "browse" : isCreate(cell) ? "create" : cell.path);
+const cellKey = (cell: GridCell) =>
+  isBrowse(cell) ? "browse" : isCreate(cell) ? "create" : cell.path;
 /** How many cards stagger in on open (about one screenful). */
 const STAGGERED = 8;
 import type { WorkspaceBrowse, WorkspaceCreate, WorkspaceCreateErrorCode } from "../useDaemon";
@@ -132,7 +133,9 @@ function NewChatSheetView({
   // Chosen card: the user's pick, else the project already open, else the newest.
   const chosen = picked ?? currentCwd ?? projects[0]?.path;
   const chosenName =
-    projects.find((p) => p.path === chosen)?.name ?? (chosen === currentCwd ? currentFolder : undefined) ?? (chosen ? folderOf(chosen) : undefined);
+    projects.find((p) => p.path === chosen)?.name ??
+    (chosen === currentCwd ? currentFolder : undefined) ??
+    (chosen ? folderOf(chosen) : undefined);
   const [now, setNow] = useState(() => Date.now());
   // Offered whenever the daemon can answer — including, especially, when there
   // are no projects at all. That is the cold start this exists for.
@@ -148,9 +151,12 @@ function NewChatSheetView({
   const [projectName, setProjectName] = useState("");
   // Only the request this sheet sent may start a chat when it lands.
   const submitted = useRef<string | undefined>(undefined);
-  const creating = createState?.status === "creating" && createState.requestId === submitted.current;
+  const creating =
+    createState?.status === "creating" && createState.requestId === submitted.current;
   const createError =
-    createState?.status === "failed" && createState.requestId === submitted.current && createState.error
+    createState?.status === "failed" &&
+    createState.requestId === submitted.current &&
+    createState.error
       ? createErrorMessage(createState.error)
       : undefined;
   useEffect(() => {
@@ -215,7 +221,10 @@ function NewChatSheetView({
   // The refusal notice occupies a row of its own, above a list that is still
   // showing where the user was.
   const browseRows =
-    browseEntries.length + (browse?.parent ? 1 : 0) + (browse?.refused ? 1 : 0) + (canCreate && !naming ? 1 : 0);
+    browseEntries.length +
+    (browse?.parent ? 1 : 0) +
+    (browse?.refused ? 1 : 0) +
+    (canCreate && !naming ? 1 : 0);
   const browseHeight = Math.max(1, Math.min(browseRows, SHEET_VISIBLE_ROWS)) * SHEET_ROW_HEIGHT;
   const browseScrolls = browseRows > SHEET_VISIBLE_ROWS;
 
@@ -302,10 +311,10 @@ function NewChatSheetView({
           : naming
             ? "New project"
             : // Named while browsing: several levels down, "Browse" alone gives
-            // no clue where you are, and the path is too long for a title.
-            browse?.path
-            ? folderOf(browse.path)
-            : "Browse folders"
+              // no clue where you are, and the path is too long for a title.
+              browse?.path
+              ? folderOf(browse.path)
+              : "Browse folders"
       }
       onClose={onClose}
       onBack={step === STEP_CHOICES ? undefined : () => goTo(STEP_CHOICES)}
@@ -354,7 +363,9 @@ function NewChatSheetView({
                     style={[styles.tile, palette.outline, styles.browseCard]}
                   >
                     <Ionicons name="add-outline" size={18} color={palette.color.textDim} />
-                    <Text style={styles.cardTitle} numberOfLines={1}>New project</Text>
+                    <Text style={styles.cardTitle} numberOfLines={1}>
+                      New project
+                    </Text>
                   </PressScale>
                 </Dissolve>
               ) : isBrowse(item) ? (
@@ -366,7 +377,9 @@ function NewChatSheetView({
                     style={[styles.tile, palette.outline, styles.browseCard]}
                   >
                     <Ionicons name="search-outline" size={18} color={palette.color.textDim} />
-                    <Text style={styles.cardTitle} numberOfLines={1}>Browse folders</Text>
+                    <Text style={styles.cardTitle} numberOfLines={1}>
+                      Browse folders
+                    </Text>
                   </PressScale>
                 </Dissolve>
               ) : (
@@ -439,12 +452,8 @@ function NewChatSheetView({
                 />
               </View>
             )}
-            {(
-              <StageScroll
-                rail="inside"
-                style={{ height: browseHeight }}
-                bounces={browseScrolls}
-              >
+            {
+              <StageScroll rail="inside" style={{ height: browseHeight }} bounces={browseScrolls}>
                 {canCreate && !naming && (
                   <Row
                     icon="add-outline"
@@ -501,7 +510,7 @@ function NewChatSheetView({
                   </View>
                 )}
               </StageScroll>
-            )}
+            }
           </Animated.View>
         )}
       </Animated.View>
@@ -546,8 +555,7 @@ function agoLabel(iso: string | undefined, now: number): string | undefined {
 }
 
 /**
- * One project as a Stage card: dashed at rest, solid in the agent colour when
- * chosen. No sparkline — the daemon sends no per-project activity series, and
+ * One project as a card, outlined in the accent when chosen. No sparkline — the daemon sends no per-project activity series, and
  * a drawn one would be invented.
  */
 function ProjectCard({
@@ -573,7 +581,9 @@ function ProjectCard({
   const ago = agoLabel(project.updatedAt, now);
   const meta = [
     current ? "here" : undefined,
-    project.sessions !== undefined ? `${project.sessions} chat${project.sessions === 1 ? "" : "s"}` : undefined,
+    project.sessions !== undefined
+      ? `${project.sessions} chat${project.sessions === 1 ? "" : "s"}`
+      : undefined,
     ago,
   ].filter((part): part is string => part !== undefined);
   return (
@@ -588,7 +598,9 @@ function ProjectCard({
         accessibilityLabel={[project.name, ...meta].join(", ")}
         style={[
           styles.tile,
-          selected ? { borderWidth: 1, borderColor: agent, backgroundColor: withAlpha(agent, 0.1) } : palette.outline,
+          selected
+            ? { borderWidth: 1, borderColor: agent, backgroundColor: withAlpha(agent, 0.1) }
+            : palette.outline,
         ]}
       >
         <Text style={styles.cardTitle} numberOfLines={1}>
@@ -679,71 +691,82 @@ function Row({
   );
 }
 
-const makeStyles = themedStyles((p: Palette) => StyleSheet.create({
-  card: p.sheetCard,
-  // The first pane stays in normal flow so the card has a natural height on the
-  // frame it first appears, before any measurement has come back. Everything
-  // after it is measured and driven by the card's animated height instead.
-  firstPane: { width: "100%" },
-  // Stacked over the first rather than after it: the two occupy one box, each
-  // measuring its own natural height while the card animates between them.
-  pane: { position: "absolute", left: 0, right: 0, top: 0 },
-  row: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.space(3),
-    height: SHEET_ROW_HEIGHT,
-    paddingHorizontal: theme.space(4),
-  },
-  // Holds the row and its optional descend target side by side, so the divider
-  // spans both rather than stopping at the seam between them.
-  rowShell: { flexDirection: "row", alignItems: "center" },
-  rowDivided: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: p.color.border,
-  },
-  rowDescend: {
-    height: SHEET_ROW_HEIGHT,
-    justifyContent: "center",
-    paddingLeft: theme.space(2),
-    paddingRight: theme.space(4),
-  },
-  empty: {
-    height: SHEET_ROW_HEIGHT,
-    alignItems: "center",
-    justifyContent: "center",
-    paddingHorizontal: theme.space(4),
-  },
-  emptyText: {
-    color: p.color.textDim,
-    fontSize: theme.font.small,
-    textAlign: "center",
-  },
-  grid: { gap: theme.space(2), padding: theme.space(4), paddingBottom: theme.space(3) },
-  gridRow: { gap: theme.space(2) },
-  cell: { flex: 1, maxWidth: "50%" },
-  tile: { height: 84, borderRadius: theme.radius.md, padding: theme.space(3), justifyContent: "space-between" },
-  browseCard: { justifyContent: "center", gap: theme.space(1) },
-  createForm: { gap: theme.space(2), padding: theme.space(4), paddingBottom: theme.space(3) },
-  nameField: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.space(2),
-    height: SHEET_ROW_HEIGHT,
-    borderRadius: theme.radius.md,
-    paddingHorizontal: theme.space(3),
-  },
-  nameInput: { flex: 1, color: p.color.text, fontSize: theme.font.body, padding: 0 },
-  createError: { color: p.color.danger, fontSize: theme.font.small },
-  cardTitle: { color: p.color.text, fontSize: theme.font.body },
-  // On the sheet's rail, like the cards above it.
-  primary: { marginTop: theme.space(3), marginBottom: theme.space(4) },
-  rowPressed: { backgroundColor: p.glass.fillPressed },
-  // Yields to the chevron rather than pushing it off the row.
-  rowText: { flex: 1 },
-  rowTitle: { color: p.color.text, fontSize: theme.font.body },
-  rowDetail: { color: p.color.textDim, fontSize: theme.font.tiny },
-}));
+const makeStyles = themedStyles((p: Palette) =>
+  StyleSheet.create({
+    card: p.sheetCard,
+    // The first pane stays in normal flow so the card has a natural height on the
+    // frame it first appears, before any measurement has come back. Everything
+    // after it is measured and driven by the card's animated height instead.
+    firstPane: { width: "100%" },
+    // Stacked over the first rather than after it: the two occupy one box, each
+    // measuring its own natural height while the card animates between them.
+    pane: { position: "absolute", left: 0, right: 0, top: 0 },
+    row: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(3),
+      height: SHEET_ROW_HEIGHT,
+      paddingHorizontal: theme.space(4),
+    },
+    // Holds the row and its optional descend target side by side, so the divider
+    // spans both rather than stopping at the seam between them.
+    rowShell: { flexDirection: "row", alignItems: "center" },
+    rowDivided: {
+      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomColor: p.color.border,
+    },
+    rowDescend: {
+      height: SHEET_ROW_HEIGHT,
+      justifyContent: "center",
+      paddingLeft: theme.space(2),
+      paddingRight: theme.space(4),
+    },
+    empty: {
+      height: SHEET_ROW_HEIGHT,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: theme.space(4),
+    },
+    emptyText: {
+      color: p.color.textDim,
+      fontSize: theme.font.small,
+      textAlign: "center",
+    },
+    grid: { gap: theme.space(2), padding: theme.space(4), paddingBottom: theme.space(3) },
+    gridRow: { gap: theme.space(2) },
+    cell: { flex: 1, maxWidth: "50%" },
+    tile: {
+      height: 84,
+      borderRadius: theme.radius.md,
+      padding: theme.space(3),
+      justifyContent: "space-between",
+    },
+    browseCard: { justifyContent: "center", gap: theme.space(1) },
+    createForm: { gap: theme.space(2), padding: theme.space(4), paddingBottom: theme.space(3) },
+    nameField: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(2),
+      height: SHEET_ROW_HEIGHT,
+      borderRadius: theme.radius.md,
+      paddingHorizontal: theme.space(3),
+    },
+    nameInput: { flex: 1, color: p.color.text, fontSize: theme.font.body, padding: 0 },
+    createError: { color: p.color.danger, fontSize: theme.font.small },
+    cardTitle: { color: p.color.text, fontSize: theme.font.body },
+    // Inside the card, on the same rail as the tiles above it.
+    primary: {
+      marginTop: theme.space(1),
+      marginHorizontal: theme.space(4),
+      marginBottom: theme.space(4),
+    },
+    rowPressed: { backgroundColor: p.glass.fillPressed },
+    // Yields to the chevron rather than pushing it off the row.
+    rowText: { flex: 1 },
+    rowTitle: { color: p.color.text, fontSize: theme.font.body },
+    rowDetail: { color: p.color.textDim, fontSize: theme.font.tiny },
+  }),
+);
 
 export const NewChatSheet = memo(NewChatSheetView);
