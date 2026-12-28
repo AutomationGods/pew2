@@ -43,7 +43,13 @@ import { retryTarget } from "../retryPrompt";
 import type { Turn as TurnData } from "../useDaemon";
 import { isEmptyTurn } from "../chunks";
 import { streamIdentityKey, type LiveStreamIdentity } from "../smoothText";
-import { loadEarlier, nextWindow, windowTurns, TRANSCRIPT_PAGE, type TranscriptWindow } from "../transcriptWindow";
+import {
+  loadEarlier,
+  nextWindow,
+  windowTurns,
+  TRANSCRIPT_PAGE,
+  type TranscriptWindow,
+} from "../transcriptWindow";
 import { Led } from "./stage/Led";
 import { DashedRule } from "./stage/DashedRule";
 import { haptics } from "./haptics";
@@ -82,7 +88,7 @@ function EarlierCell() {
       style={styles.earlier}
     >
       <DashedRule style={styles.earlierRule} />
-      <Led tone={lit ? "agent" : "dim"} unlit={!lit}>{`▲ EARLIER · ${count} MORE`}</Led>
+      <Led tone={lit ? "agent" : "dim"} unlit={!lit}>{`${count} earlier messages`}</Led>
       <DashedRule style={styles.earlierRule} />
     </Pressable>
   );
@@ -167,7 +173,14 @@ function ChatThreadView(
   // Each key's entrance is decided once: the first batch the thread sees (a
   // restore replacing the skeleton) dissolves together; later turns animate
   // only if newer than the high-water mark; everything else renders settled.
-  const entrance = useRef<{ session: string | undefined; lifetime: EntranceLifetime; seen: Map<string, { kind: DissolveKind | null; at: number }> } | undefined>(undefined);
+  const entrance = useRef<
+    | {
+        session: string | undefined;
+        lifetime: EntranceLifetime;
+        seen: Map<string, { kind: DissolveKind | null; at: number }>;
+      }
+    | undefined
+  >(undefined);
   const firstKey = turns[0] ? keyExtractor(turns[0]) : undefined;
   const session = firstKey?.slice(0, firstKey.lastIndexOf(":"));
   if (!entrance.current || entrance.current.session !== session) {
@@ -221,10 +234,19 @@ function ChatThreadView(
       // individually, so a container `gap` would never apply, and horizontal
       // padding on the scroll content is not part of the list's layout math.
       return (
-        <Dissolve kind={kind ?? "row"} enabled={kind !== null} dissolveKey={key} style={index === 0 ? styles.firstRow : styles.row}>
+        <Dissolve
+          kind={kind ?? "row"}
+          enabled={kind !== null}
+          dissolveKey={key}
+          style={index === 0 ? styles.firstRow : styles.row}
+        >
           <Turn
             turn={item}
-            liveIdentity={activeStream?.turnKey === keyExtractor(item) && item.role === "agent" ? streamIdentityKey(activeStream) : undefined}
+            liveIdentity={
+              activeStream?.turnKey === keyExtractor(item) && item.role === "agent"
+                ? streamIdentityKey(activeStream)
+                : undefined
+            }
             onOpenThought={onOpenThought}
             retryPrompt={keyExtractor(item) === retryKey ? retryPrompt : undefined}
             onRetry={onRetry}
@@ -298,7 +320,8 @@ function ChatThreadView(
   // so the reader's place holds while it lands above them.
   const { visible, earlier } = useMemo(() => windowTurns(turns, settledWin), [turns, settledWin]);
   const rows = useMemo<ThreadRow[]>(
-    () => (visible.length > 0 ? [...(earlier > 0 ? [EARLIER_ROW] : []), ...visible, FOOTER_ROW] : []),
+    () =>
+      visible.length > 0 ? [...(earlier > 0 ? [EARLIER_ROW] : []), ...visible, FOOTER_ROW] : [],
     [visible, earlier],
   );
 
@@ -344,7 +367,10 @@ function ChatThreadView(
     () => (!working && receipt ? <LedReceipt receipt={receipt} /> : <SpacerOnly />),
     [receipt, working],
   );
-  const footerValue = useMemo(() => ({ content: footer, bottom: threadBottom }), [footer, threadBottom]);
+  const footerValue = useMemo(
+    () => ({ content: footer, bottom: threadBottom }),
+    [footer, threadBottom],
+  );
 
   // The composer grows when it takes focus, and the dock it lives in is an
   // overlay pinned to the bottom edge — so it expands *upwards*, over the
@@ -381,73 +407,79 @@ function ChatThreadView(
 
   return (
     <EarlierContext.Provider value={earlierValue}>
-    <FooterContext.Provider value={footerValue}>
-    <FlashList
-      ref={list}
-      data={rows}
-      renderItem={renderItem}
-      keyExtractor={keyExtractor}
-      // A user turn, an agent's markdown, a thought and a system line are four
-      // different subtrees. Without this the list recycles any cell into any
-      // other, so React reconciles two unrelated trees instead of updating one:
-      // it tears the old subtree down and builds the new one — and under Fabric
-      // that mount lands on the main thread, mid-scroll. Typed, a cell is only
-      // ever reused for a turn of its own shape, which is the case
-      // reconciliation is actually cheap for.
-      getItemType={getItemType}
-      // Follow an append only while the reader is near the end. Someone reading
-      // history keeps their place while the reply streams on below.
-      maintainVisibleContentPosition={MAINTAIN_POSITION}
-      ListHeaderComponent={restore?.state === "failed" && turns.length > 0 ? <ConversationRestore {...restore} /> : SpacerOnly}
-      ListEmptyComponent={restore ? <ConversationRestore {...restore} /> : null}
-      ListHeaderComponentStyle={headerStyle}
-      // Kept beside the explicit dismiss above as the native backstop: it needs
-      // no JS, so a drag during a heavy streaming frame still puts the keyboard
-      // away. Whichever fires first wins and the other is a no-op. Never iOS's
-      // "interactive" — see `handleScrollBeginDrag`.
-      keyboardDismissMode="on-drag"
-      onScrollBeginDrag={handleScrollBeginDrag}
-      keyboardShouldPersistTaps="handled"
-      // The transcript gives at both ends, and springs back.
-      //
-      // It used to stop dead. The reason was real but narrower than the fix:
-      // this list's reading insets are real children, and a *short* thread is
-      // bottom-aligned by `startRenderingFromBottom`, so a downward drag there
-      // slid the newest message under the composer — the one place the inset is
-      // load-bearing, undone by a gesture, looking like a layout fault rather
-      // than a stretch. Killing the bounce outright also took the give away
-      // from every scrollable transcript, where the end of a conversation
-      // arrived like a wall and nothing distinguished "the top of the history"
-      // from "the list is stuck".
-      //
-      // `alwaysBounceVertical` is the seam between those two cases: a thread
-      // that does not fill the screen cannot be dragged at all, so the inset it
-      // depends on stays intact, while a thread long enough to scroll bounces
-      // at both ends like every other list on the platform. Nothing is under
-      // the composer to expose there — the content that moves is mid-thread,
-      // which already passes under the translucent dock while scrolling.
-      bounces
-      alwaysBounceVertical={false}
-      // Android's equivalent, and the same bargain: on 12+ this is the stretch
-      // — a spring driven by the platform, not by us — and a glow below that.
-      // "never" was the pair of `bounces={false}` and would otherwise leave the
-      // two platforms feeling different at the same edge.
-      overScrollMode="auto"
-      automaticallyAdjustsScrollIndicatorInsets={false}
-      // The whole pane is lifted by one transform instead (see `useKeyboardLift`).
-      // UIKit's own keyboard inset would be a second, differently-timed
-      // adjustment on top of it. Both props are iOS-only and inert on Android,
-      // where the library holds the window at a fixed size for the same reason.
-      automaticallyAdjustKeyboardInsets={false}
-      automaticallyAdjustContentInsets={false}
-      scrollIndicatorInsets={{ top: indicatorTop, bottom: indicatorBottom }}
-      scrollEventThrottle={16}
-      onScroll={handleScroll}
-      // Reaching the top pulls the next page in, same as tapping the row.
-      onStartReached={earlier > 0 ? reachedTop : undefined}
-      onStartReachedThreshold={0.2}
-    />
-    </FooterContext.Provider>
+      <FooterContext.Provider value={footerValue}>
+        <FlashList
+          ref={list}
+          data={rows}
+          renderItem={renderItem}
+          keyExtractor={keyExtractor}
+          // A user turn, an agent's markdown, a thought and a system line are four
+          // different subtrees. Without this the list recycles any cell into any
+          // other, so React reconciles two unrelated trees instead of updating one:
+          // it tears the old subtree down and builds the new one — and under Fabric
+          // that mount lands on the main thread, mid-scroll. Typed, a cell is only
+          // ever reused for a turn of its own shape, which is the case
+          // reconciliation is actually cheap for.
+          getItemType={getItemType}
+          // Follow an append only while the reader is near the end. Someone reading
+          // history keeps their place while the reply streams on below.
+          maintainVisibleContentPosition={MAINTAIN_POSITION}
+          ListHeaderComponent={
+            restore?.state === "failed" && turns.length > 0 ? (
+              <ConversationRestore {...restore} />
+            ) : (
+              SpacerOnly
+            )
+          }
+          ListEmptyComponent={restore ? <ConversationRestore {...restore} /> : null}
+          ListHeaderComponentStyle={headerStyle}
+          // Kept beside the explicit dismiss above as the native backstop: it needs
+          // no JS, so a drag during a heavy streaming frame still puts the keyboard
+          // away. Whichever fires first wins and the other is a no-op. Never iOS's
+          // "interactive" — see `handleScrollBeginDrag`.
+          keyboardDismissMode="on-drag"
+          onScrollBeginDrag={handleScrollBeginDrag}
+          keyboardShouldPersistTaps="handled"
+          // The transcript gives at both ends, and springs back.
+          //
+          // It used to stop dead. The reason was real but narrower than the fix:
+          // this list's reading insets are real children, and a *short* thread is
+          // bottom-aligned by `startRenderingFromBottom`, so a downward drag there
+          // slid the newest message under the composer — the one place the inset is
+          // load-bearing, undone by a gesture, looking like a layout fault rather
+          // than a stretch. Killing the bounce outright also took the give away
+          // from every scrollable transcript, where the end of a conversation
+          // arrived like a wall and nothing distinguished "the top of the history"
+          // from "the list is stuck".
+          //
+          // `alwaysBounceVertical` is the seam between those two cases: a thread
+          // that does not fill the screen cannot be dragged at all, so the inset it
+          // depends on stays intact, while a thread long enough to scroll bounces
+          // at both ends like every other list on the platform. Nothing is under
+          // the composer to expose there — the content that moves is mid-thread,
+          // which already passes under the translucent dock while scrolling.
+          bounces
+          alwaysBounceVertical={false}
+          // Android's equivalent, and the same bargain: on 12+ this is the stretch
+          // — a spring driven by the platform, not by us — and a glow below that.
+          // "never" was the pair of `bounces={false}` and would otherwise leave the
+          // two platforms feeling different at the same edge.
+          overScrollMode="auto"
+          automaticallyAdjustsScrollIndicatorInsets={false}
+          // The whole pane is lifted by one transform instead (see `useKeyboardLift`).
+          // UIKit's own keyboard inset would be a second, differently-timed
+          // adjustment on top of it. Both props are iOS-only and inert on Android,
+          // where the library holds the window at a fixed size for the same reason.
+          automaticallyAdjustKeyboardInsets={false}
+          automaticallyAdjustContentInsets={false}
+          scrollIndicatorInsets={{ top: indicatorTop, bottom: indicatorBottom }}
+          scrollEventThrottle={16}
+          onScroll={handleScroll}
+          // Reaching the top pulls the next page in, same as tapping the row.
+          onStartReached={earlier > 0 ? reachedTop : undefined}
+          onStartReachedThreshold={0.2}
+        />
+      </FooterContext.Provider>
     </EarlierContext.Provider>
   );
 }
@@ -478,10 +510,12 @@ const MAINTAIN_POSITION = {
 // `key` where the turn has one: an optimistic prompt's `id` is replaced by the
 // server's when the echo lands, and keying on that would recycle the cell out
 // from under a message that never changed.
-const keyExtractor = (row: ThreadRow) => (isFooter(row) ? FOOTER_KEY : isEarlier(row) ? EARLIER_KEY : (row.key ?? row.id));
+const keyExtractor = (row: ThreadRow) =>
+  isFooter(row) ? FOOTER_KEY : isEarlier(row) ? EARLIER_KEY : (row.key ?? row.id);
 
 /** One recycling pool per shape of turn. Reasoning at the call site. */
-const getItemType = (row: ThreadRow) => (isFooter(row) ? "footer" : isEarlier(row) ? "earlier" : row.role);
+const getItemType = (row: ThreadRow) =>
+  isFooter(row) ? "footer" : isEarlier(row) ? "earlier" : row.role;
 
 /** Carries only a `ListHeaderComponentStyle`/`ListFooterComponentStyle` inset. */
 /**
@@ -499,9 +533,7 @@ const getItemType = (row: ThreadRow) => (isFooter(row) ? "footer" : isEarlier(ro
  * scrolled rather than bottom-aligned, so the growth goes below the fold where
  * nobody sees it.
  */
-const SpacerOnly = () => (
-  <View style={[styles.footerSpacer, { height: useStatusRowHeight() }]} />
-);
+const SpacerOnly = () => <View style={[styles.footerSpacer, { height: useStatusRowHeight() }]} />;
 
 const styles = StyleSheet.create({
   row: { paddingTop: theme.space(5), paddingHorizontal: theme.gutter },

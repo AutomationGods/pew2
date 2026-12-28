@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ACCENT_NAMES } from "../appearancePreference";
-import { DARK_PALETTE, LIGHT_PALETTE, resolvePalette } from "../palette";
+import { DARK_PALETTE, inkOn, LIGHT_PALETTE, resolvePalette } from "../palette";
 import { approvalActionColors, fallbackGlassTokens } from "../materialTokens";
 
 const canvas = "#111111";
@@ -41,8 +41,12 @@ function alpha(color: string): number {
 }
 
 test("approval button labels meet WCAG AA contrast", () => {
-  expect(contrast(approvalActionColors.allowText, approvalActionColors.allowFill)).toBeGreaterThanOrEqual(4.5);
-  expect(contrast(approvalActionColors.rejectText, approvalActionColors.rejectFill)).toBeGreaterThanOrEqual(4.5);
+  expect(
+    contrast(approvalActionColors.allowText, approvalActionColors.allowFill),
+  ).toBeGreaterThanOrEqual(4.5);
+  expect(
+    contrast(approvalActionColors.rejectText, approvalActionColors.rejectFill),
+  ).toBeGreaterThanOrEqual(4.5);
 });
 
 test("the connected-apps count is legible on its badge", () => {
@@ -51,27 +55,38 @@ test("the connected-apps count is legible on its badge", () => {
   // full AA applies. Checked against the drawer too: the badge fill is a quiet
   // container, so the number has to stand on its own wherever it is read.
   for (const palette of [DARK_PALETTE, LIGHT_PALETTE]) {
-    expect(contrast(palette.color.textDim, palette.color.surfaceRaised)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(palette.color.textDim, palette.color.surfaceRaised)).toBeGreaterThanOrEqual(
+      4.5,
+    );
     expect(contrast(palette.color.textDim, palette.color.drawer)).toBeGreaterThanOrEqual(4.5);
   }
 });
 
-test("the default dark palette is Ken's Stage palette, unchanged", () => {
-  const ken = resolvePalette("dark", "periwinkle");
-  expect(ken.color).toEqual(DARK_PALETTE.color);
-  expect(ken.color.bg).toBe("#0a0a0c");
-  expect(ken.color.accent).toBe("#b0b6ff");
-  expect(ken.color.accentSoft).toBe("#262a4d");
-  expect(ken.color.onAccent).toBe("#0c0e26");
+test("the default accent leaves Pine and Daylight as designed", () => {
+  // "periwinkle" is the stored key from the old look; it now means "no choice".
+  expect(resolvePalette("dark", "periwinkle")).toBe(DARK_PALETTE);
+  expect(resolvePalette("light", "periwinkle")).toBe(LIGHT_PALETTE);
+  expect(DARK_PALETTE.color.bg).toBe("#101714");
+  expect(DARK_PALETTE.color.accent).toBe("#e9b872");
+  expect(LIGHT_PALETTE.color.accent).toBe("#1d6b50");
 });
 
 for (const scheme of ["dark", "light"] as const) {
   for (const accent of ACCENT_NAMES) {
-    test(`${scheme} / ${accent} meets the Stage contrast floors`, () => {
-      const c = resolvePalette(scheme, accent).color;
+    test(`${scheme} / ${accent} meets the contrast floors`, () => {
+      const { color: c, approval: a, diff: d, composer } = resolvePalette(scheme, accent);
       // Every surface text is read on, not the pressed flash.
       for (const surface of [c.bg, c.drawer, c.surface, c.surfaceRaised]) {
-        for (const ink of [c.text, c.textDim, c.textFaint, c.accent, c.danger, c.success, c.attention, c.thought]) {
+        for (const ink of [
+          c.text,
+          c.textDim,
+          c.textFaint,
+          c.accent,
+          c.danger,
+          c.success,
+          c.attention,
+          c.thought,
+        ]) {
           expect(contrast(ink, surface)).toBeGreaterThanOrEqual(4.5);
         }
       }
@@ -79,6 +94,22 @@ for (const scheme of ["dark", "light"] as const) {
       expect(contrast(c.accent, c.accentSoft)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(c.text, c.accentSoft)).toBeGreaterThanOrEqual(4.5);
       expect(contrast(c.onAccent, c.accent)).toBeGreaterThanOrEqual(4.5);
+      // The waiting card, its request, its two answers, and diff lines.
+      for (const [ink, fill] of [
+        [a.cardText, a.cardFill],
+        [a.cardDim, a.cardFill],
+        [a.cardText, a.well],
+        [a.allowText, a.allowFill],
+        [a.rejectText, a.rejectFill],
+        [d.addText, d.addFill],
+        [d.delText, d.delFill],
+        [composer.placeholder, composer.fill],
+        [composer.ink, composer.chip],
+        [c.textDim, composer.chip],
+        [inkOn(c.accent), c.accent],
+      ] as const) {
+        expect(contrast(ink, fill)).toBeGreaterThanOrEqual(4.5);
+      }
     });
   }
 }
@@ -100,7 +131,13 @@ test("light approval labels and fallback glass rims hold the same floors", () =>
   const light = LIGHT_PALETTE.color.bg;
   for (const tier of [glass.control, glass.raised]) {
     const a = alpha(tier.rim);
-    const rim = `#${rgb(light).map((c) => Math.round(c * (1 - a)).toString(16).padStart(2, "0")).join("")}`;
+    const rim = `#${rgb(light)
+      .map((c) =>
+        Math.round(c * (1 - a))
+          .toString(16)
+          .padStart(2, "0"),
+      )
+      .join("")}`;
     expect(contrast(rim, light)).toBeGreaterThanOrEqual(3);
   }
 });

@@ -1,60 +1,49 @@
-import { Easing } from "react-native";
+import { Easing, Platform, type TextStyle } from "react-native";
 import { DUR, EASE } from "./motion";
-import { DARK_COLORS, DARK_COMPOSER, DARK_STAGE } from "./palette";
+import { DARK_COLORS, DARK_COMPOSER, DARK_STAGE, type Scheme } from "./palette";
 import { approvalActionColors, fallbackGlassTokens } from "./materialTokens";
 
 /**
  * Design tokens.
  *
- * Near-black canvas with two raised greys. Agent output is read for long
- * stretches, often one-handed and at night, so the canvas recedes and every
- * control is a soft-grey pill floating on it.
+ * Pine (dark) and Daylight (light), from `palette.ts`: flat surfaces, one
+ * accent, and one raised card for the thing that needs you. Agent output is
+ * read for long stretches, often one-handed and at night, so the canvas
+ * recedes and the words carry the screen. Contrast floors are held by
+ * `ui/themeContrast.test.ts`.
  *
- * The drawer sits one step lighter than the conversation. Because the drawer is
+ * The drawer sits one step off the conversation. Because the drawer is
  * revealed by sliding the conversation aside rather than covering it, that
- * difference is what separates the planes: the darker surface reads as on top.
- *
- * Palette is GG Coder's desktop (gg-app App.css :root): near-black canvas
- * separated by lightness alone, periwinkle accent, luminous semantics.
- * Measured WCAG ratios on bg #0a0a0c / surface #141519 / raised #1c1e23 /
- * pressed #24262c: text 17.8/16.5/15.0/13.6, textDim 7.2/6.6/6.0/5.5,
- * textFaint #90919c 6.3/5.8/5.3/4.8 (the floor for dim text on raised
- * surfaces), accent 10.3/9.5/8.7/7.9, danger 7.1/6.5/6.0/5.4,
- * success 13.1/12.1/11.1/10.0, thought (critter pink) 9.5/8.8/8.0/7.3.
- * accent on accentSoft 7.2, text on accentSoft 12.5, onAccent on accent 9.9.
+ * difference is what separates the planes.
  */
 export const theme = {
   /**
-   * The dark Stage palette (palette.ts holds the literals so a light variant
+   * The dark palette (palette.ts holds the literals so a light variant
    * and accents can sit beside it). This static object is the default for
    * anything not yet reading `usePalette()` from ui/appearance.tsx.
    */
   color: DARK_COLORS,
 
-  /** Libraries.dev Beam composer: opaque card, quiet inset pills. */
+  /** The composer: an opaque card with quiet inset chips. */
   composer: {
-    radius: 20,
+    radius: 22,
     ...DARK_COMPOSER,
   },
 
-  /**
-   * Stage: pew2's LED look. Dashed rules instead of solid borders, a dot grid
-   * on the canvas, dot-matrix labels that glow in the agent's colour. The
-   * glow is the agent's colour, so these are geometry, not colours.
-   */
+  /** Small labels and rules (`ui/stage/*`). */
   stage: {
-    /** dash (rules, 3.4:1 on bg), strip (sheet header), gridColor, fineColor. */
+    /** dash (rules), strip (panels), gridColor and fineColor (no texture: transparent). */
     ...DARK_STAGE,
     /** Canvas dot grid: spacing, dot radius, dot colour. */
     grid: 14,
     gridDot: 1,
     /** Strip/ticker texture: a finer grid. */
     fine: 5,
-    /** LED label type. */
-    ledSize: 11,
-    ledSpacing: 1.6,
-    /** Glow radius on lit LED text. */
-    glow: 8,
+    /** Label type. */
+    ledSize: 13,
+    ledSpacing: 0,
+    /** No glow. */
+    glow: 0,
   },
 
   /** 4pt base grid. */
@@ -103,7 +92,7 @@ export const theme = {
    * two in step: a radius below half the height reads as a slightly squared
    * box, which is exactly how this control looked beside its peers before.
    */
-  radius: { sm: 8, md: 14, lg: 18, composer: 32, pane: 34, pill: 999 },
+  radius: { sm: 8, md: 14, lg: 18, composer: 32, pane: 34, pill: 11 },
 
   /**
    * Control heights.
@@ -144,12 +133,11 @@ export const theme = {
   },
 
   /**
-   * Display family, for main titles only.
+   * Display family, for the wordmark only (`ui/Logo.tsx`), matching the app
+   * icon. Headlines use `headlineFace`.
    *
-   * Bitcount Prop Single is a dot-matrix face: it carries the brand at heading
-   * size but is unreadable in a paragraph, so body copy, agent output and
-   * controls stay on the system font. Named here so the family string is
-   * written once and every title changes together.
+   * Bitcount Prop Single is a dot-matrix face: it carries the brand but is
+   * unreadable in a paragraph.
    *
    * Only applied once `useFonts` reports loaded. Naming an unloaded family on
    * iOS silently falls back with different metrics, which shifts layout after
@@ -210,4 +198,24 @@ export function shade(hex: string, ratio: number): string {
   return `#${[channel(16), channel(8), channel(0)]
     .map((c) => c.toString(16).padStart(2, "0"))
     .join("")}`;
+}
+
+const SERIF = Platform.select({ ios: "ui-serif", default: "serif" });
+
+/** Headlines: the system serif in Pine, the system sans in Daylight. */
+export function headlineFace(scheme: Scheme): TextStyle {
+  return scheme === "dark"
+    ? { fontFamily: SERIF, fontWeight: "500", letterSpacing: -0.3 }
+    : { fontWeight: "600", letterSpacing: -0.5 };
+}
+
+/** An agent's prose, on the same split. */
+export function proseFace(scheme: Scheme): {
+  fontFamily?: string;
+  fontSize: number;
+  lineHeight: number;
+} {
+  return scheme === "dark"
+    ? { fontFamily: SERIF, fontSize: 18, lineHeight: 27 }
+    : { fontSize: 17, lineHeight: 26 };
 }

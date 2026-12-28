@@ -27,7 +27,7 @@ Dates are the day the tag was cut.
 - **Self-update can be switched off** for a machine running its own build:
   create `~/.pew2/no-auto-update` or set `PEW2_AUTO_UPDATE=0`.
 - **Light and dark mode, and your own accent colour.** Choose System, Light or
-  Dark and an accent in the connection settings. Dark looks exactly as before.
+  Dark and an accent in the connection settings.
 - **Start a new project from your phone.** Name a folder and pew2 creates it on
   your computer (in `~/gg-projects`, or inside a folder you browse to) and opens
   a conversation there.
@@ -50,6 +50,13 @@ Dates are the day the tag was cut.
 
 ### Changed
 
+- **A new look for the phone app (1.1.0).** Dark is a deep pine green with one
+  warm amber; light is plain daylight with forest green. The dot-matrix panels
+  and glows are gone from everyday screens, and replies read like a page.
+- **Home shows your chats.** One waiting on you comes first and can be answered
+  right there, then the ones still working with the step they are on, then the
+  rest. After a fresh start, a chat this phone has not opened yet may not show
+  as waiting.
 - **Taps answer straight away, even away from home.** Switching model or
   thinking level, pausing or resuming a goal, opening the goals drawer, a
   project's conversations, the checklist and starting an empty conversation all

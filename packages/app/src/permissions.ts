@@ -15,7 +15,7 @@ import type { PermissionRequest } from "./useDaemon";
 
 /** The shape an agent sends, of which everything is optional in practice. */
 interface PermissionParams {
-  toolCall?: { title?: string };
+  toolCall?: { title?: string; rawInput?: unknown };
   options?: { optionId: string; name: string }[];
 }
 
@@ -30,16 +30,44 @@ const DEFAULT_OPTIONS = [
   { optionId: "reject", name: "Reject" },
 ];
 
+/**
+ * Characters that change how a request reads without being seen: controls,
+ * zero-width, and the direction overrides that can show a command reversed.
+ * Newline and tab stay, and so does the joiner emoji are built from.
+ */
+const HIDDEN =
+  /[\u0000-\u0008\u000B-\u001F\u007F-\u009F\u00AD\u061C\u200B\u200C\u200E\u200F\u2028-\u202E\u2060-\u206F\uFEFF]/g;
+
+const revealHidden = (text: string) =>
+  text.replace(
+    HIDDEN,
+    (char) => `\u27E8U+${char.charCodeAt(0).toString(16).toUpperCase().padStart(4, "0")}\u27E9`,
+  );
+
+/** What the tool will act on, in the names agents use for it. */
+function subjectOf(rawInput: unknown): string | undefined {
+  if (typeof rawInput !== "object" || rawInput === null) return undefined;
+  const input = rawInput as Record<string, unknown>;
+  for (const key of ["command", "file_path", "path", "url"]) {
+    const value = input[key];
+    if (typeof value === "string" && value.trim()) return value;
+    if (Array.isArray(value) && value.length > 0 && value.every((part) => typeof part === "string"))
+      return value.join(" ");
+  }
+  return undefined;
+}
+
 /** One open request, from its `requestId` and the agent's raw params. */
 export function toPermissionRequest(requestId: string, params: unknown): PermissionRequest {
   const fields = (params ?? {}) as PermissionParams;
+  const title = fields.toolCall?.title ?? "The agent needs your approval";
+  const subject = subjectOf(fields.toolCall?.rawInput);
   return {
     requestId,
-    title: fields.toolCall?.title ?? "The agent needs your approval",
+    title: revealHidden(title),
+    ...(subject && !title.includes(subject) ? { detail: revealHidden(subject) } : {}),
     options:
-      Array.isArray(fields.options) && fields.options.length > 0
-        ? fields.options
-        : DEFAULT_OPTIONS,
+      Array.isArray(fields.options) && fields.options.length > 0 ? fields.options : DEFAULT_OPTIONS,
   };
 }
 
@@ -63,9 +91,7 @@ export function readPermissionRequest(payload: unknown): PermissionRequest | und
  * which is a fact worth carrying: it is what dismisses a sheet the user
  * answered on the desktop while this phone was offline.
  */
-export function pendingPermission(
-  permissions: unknown,
-): PermissionRequest | undefined | null {
+export function pendingPermission(permissions: unknown): PermissionRequest | undefined | null {
   if (!Array.isArray(permissions)) return undefined;
   const open = permissions.filter(
     (entry): entry is { requestId: string; params?: unknown } =>

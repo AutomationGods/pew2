@@ -11,11 +11,15 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from "react-native";
 import { theme } from "../theme";
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, {
+  useAnimatedStyle,
+  useReducedMotion,
+  useSharedValue,
+  withSpring,
+} from "react-native-reanimated";
 import { Glass } from "./Glass";
 import { useAgentColor } from "./stage/agentColor";
 import { GlyphLitContext } from "./stage/DotGlyph";
-import { DotGrid } from "./stage/DotGrid";
 import { haptics } from "./haptics";
 import { SPRING } from "../motion";
 import { usePalette } from "./appearance";
@@ -55,9 +59,8 @@ interface CircleButtonProps {
 /**
  * Round icon button: menu, send, composer actions.
  *
- * Stage-styled: a near-black dotted well inside a dashed ring. Under the
- * finger the ring turns solid in the agent colour, a DotGlyph child lights up
- * (via `GlyphLitContext`), and the button springs down a touch.
+ * Under the finger a DotGlyph child lights up (via `GlyphLitContext`) and the
+ * button springs down a touch.
  */
 export function CircleButton({
   onPress,
@@ -98,19 +101,18 @@ export function CircleButton({
         hitSlop={touchSlop(size)}
         style={[
           styles.circle,
-          styles.stageCircle,
           {
             width: size,
             height: size,
-            borderRadius: size / 2,
-            backgroundColor: tint ?? palette.stage.strip,
+            backgroundColor: tint ?? "transparent",
           },
-          active && { borderStyle: "solid", borderColor: agent },
+          active && !tint && { backgroundColor: palette.color.surfacePressed },
           disabled && styles.disabled,
         ]}
       >
-        {tint ? null : <DotGrid fine />}
-        <GlyphLitContext.Provider value={active ? agent : null}>{children}</GlyphLitContext.Provider>
+        <GlyphLitContext.Provider value={active ? agent : null}>
+          {children}
+        </GlyphLitContext.Provider>
       </Pressable>
     </Animated.View>
   );
@@ -168,37 +170,36 @@ export function Caption({ children }: { children: ReactNode }) {
   return <Text style={styles.caption}>{children}</Text>;
 }
 
-const makeStyles = themedStyles((p: Palette) => StyleSheet.create({
-  circle: { alignItems: "center", justifyContent: "center" },
-  // One dashed ring all the way round: iOS only dashes a border when all four
-  // sides share it, which a full circle does.
-  stageCircle: {
-    overflow: "hidden",
-    borderWidth: StyleSheet.hairlineWidth > 0.5 ? StyleSheet.hairlineWidth : 1,
-    borderStyle: "dashed",
-    borderColor: p.stage.dash,
-  },
-  // A pill in a crowded row must be able to give up width, and every layer down
-  // to the label needs to say so — one rigid ancestor and the text below it can
-  // never truncate, so the pill overflows the row instead.
-  pillGlass: { flexShrink: 1, minWidth: 0 },
-  pill: {
-    height: theme.size.control,
-    paddingHorizontal: theme.space(4),
-    justifyContent: "center",
-    flexShrink: 1,
-    minWidth: 0,
-  },
-  pillRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.space(1.5),
-    flexShrink: 1,
-    minWidth: 0,
-  },
-  pressed: { backgroundColor: p.color.surfacePressed },
-  // On glass, press brightens the surface rather than replacing its colour.
-  pressedOverlay: { backgroundColor: p.glass.fillPressed },
-  disabled: { opacity: 0.4 },
-  caption: { color: p.color.textDim, fontSize: theme.font.small },
-}));
+const makeStyles = themedStyles((p: Palette) =>
+  StyleSheet.create({
+    circle: {
+      alignItems: "center",
+      justifyContent: "center",
+      borderRadius: 13,
+      overflow: "hidden",
+    },
+    // A pill in a crowded row must be able to give up width, and every layer down
+    // to the label needs to say so — one rigid ancestor and the text below it can
+    // never truncate, so the pill overflows the row instead.
+    pillGlass: { flexShrink: 1, minWidth: 0 },
+    pill: {
+      height: theme.size.control,
+      paddingHorizontal: theme.space(4),
+      justifyContent: "center",
+      flexShrink: 1,
+      minWidth: 0,
+    },
+    pillRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(1.5),
+      flexShrink: 1,
+      minWidth: 0,
+    },
+    pressed: { backgroundColor: p.color.surfacePressed },
+    // On glass, press brightens the surface rather than replacing its colour.
+    pressedOverlay: { backgroundColor: p.glass.fillPressed },
+    disabled: { opacity: 0.4 },
+    caption: { color: p.color.textDim, fontSize: theme.font.small },
+  }),
+);

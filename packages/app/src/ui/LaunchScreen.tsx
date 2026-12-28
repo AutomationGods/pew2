@@ -17,7 +17,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { theme } from "../theme";
+import { headlineFace, theme } from "../theme";
 import { haptics } from "./haptics";
 import { Pew } from "../pew/Pew";
 import type { PewMood } from "../pew/engine";
@@ -133,7 +133,12 @@ export function LaunchScreen({ onConnect }: Props) {
         {awake ? (
           <Dissolve delay={240} enabled={!reduce}>
             {/* connect() plays the haptic. pew2's own coral: no agent yet. */}
-            <StageButton color={PEW_CORAL} feel="none" label="Connect your computer" onPress={connect} />
+            <StageButton
+              color={PEW_CORAL}
+              feel="none"
+              label="Connect your computer"
+              onPress={connect}
+            />
           </Dissolve>
         ) : (
           <View style={styles.buttonSpace} />
@@ -143,23 +148,40 @@ export function LaunchScreen({ onConnect }: Props) {
   );
 }
 
-const makeStyles = themedStyles((p: Palette) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: p.color.bg },
-  skipRow: {
-    minHeight: theme.size.touch,
-    alignItems: "flex-end",
-    justifyContent: "center",
-    paddingHorizontal: theme.gutter,
-  },
-  centre: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: theme.gutter },
-  // The globe fills ~60% of its box; pull the copy up under it.
-  pew: { marginBottom: -theme.space(10) },
-  copy: { alignSelf: "stretch", alignItems: "center", gap: theme.space(2) },
-  title: { color: p.color.text, fontFamily: theme.display.regular, fontSize: 32, letterSpacing: 0.5 },
-  body: { color: p.color.textDim, fontSize: 15, lineHeight: theme.line.body, textAlign: "center" },
-  actions: { paddingHorizontal: theme.gutter },
-  button: { paddingVertical: theme.space(4), alignItems: "center", justifyContent: "center", minHeight: 56 },
-  buttonSpace: { minHeight: 56 },
-  buttonPressed: { backgroundColor: p.glass.fillPressed },
-  buttonText: { color: p.color.text, fontSize: theme.font.title, fontWeight: "600" },
-}));
+const makeStyles = themedStyles((p: Palette) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: p.color.bg },
+    skipRow: {
+      minHeight: theme.size.touch,
+      alignItems: "flex-end",
+      justifyContent: "center",
+      paddingHorizontal: theme.gutter,
+    },
+    centre: {
+      flex: 1,
+      alignItems: "center",
+      justifyContent: "center",
+      paddingHorizontal: theme.gutter,
+    },
+    // The globe fills ~60% of its box; pull the copy up under it.
+    pew: { marginBottom: -theme.space(10) },
+    copy: { alignSelf: "stretch", alignItems: "center", gap: theme.space(2) },
+    title: { color: p.color.text, ...headlineFace(p.scheme), fontSize: 32 },
+    body: {
+      color: p.color.textDim,
+      fontSize: 15,
+      lineHeight: theme.line.body,
+      textAlign: "center",
+    },
+    actions: { paddingHorizontal: theme.gutter },
+    button: {
+      paddingVertical: theme.space(4),
+      alignItems: "center",
+      justifyContent: "center",
+      minHeight: 56,
+    },
+    buttonSpace: { minHeight: 56 },
+    buttonPressed: { backgroundColor: p.glass.fillPressed },
+    buttonText: { color: p.color.text, fontSize: theme.font.title, fontWeight: "600" },
+  }),
+);

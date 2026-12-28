@@ -23,7 +23,7 @@ import Animated, {
   withRepeat,
   withTiming,
 } from "react-native-reanimated";
-import { theme } from "../theme";
+import { headlineFace, theme } from "../theme";
 import { Pew } from "../pew/Pew";
 import { Led } from "./stage/Led";
 import { haptics } from "./haptics";
@@ -178,7 +178,7 @@ export function QrScanner({ visible, onClose, onScan, error, busy }: Props) {
                       void requestPermission();
                     }}
                     style={({ pressed }) => [styles.allow, pressed && styles.pressed]}
->
+                  >
                     <Text style={styles.allowText}>Allow camera</Text>
                   </Pressable>
                 </Glass>
@@ -199,14 +199,26 @@ export function QrScanner({ visible, onClose, onScan, error, busy }: Props) {
             </View>
           )}
           {granted ? (
-            <View style={[styles.footer, { paddingBottom: insets.bottom + theme.space(4) }]} pointerEvents="none">
-              <Pew size={56} mood={read || busy ? "happy" : "thinking"} style={styles.footerPew} accessibilityLabel="Pew" />
+            <View
+              style={[styles.footer, { paddingBottom: insets.bottom + theme.space(4) }]}
+              pointerEvents="none"
+            >
+              <Pew
+                size={56}
+                mood={read || busy ? "happy" : "thinking"}
+                style={styles.footerPew}
+                accessibilityLabel="Pew"
+              />
               {/* Progress outranks the error: a check in flight has already
                   superseded the last failure. */}
               {busy ? (
-                <Led tone="plus" style={styles.footerText}>Checking the code…</Led>
+                <Led tone="plus" style={styles.footerText}>
+                  Checking the code…
+                </Led>
               ) : error ? (
-                <Text style={[styles.footerText, styles.error]} numberOfLines={2}>{error}</Text>
+                <Text style={[styles.footerText, styles.error]} numberOfLines={2}>
+                  {error}
+                </Text>
               ) : (
                 <Led style={styles.footerText}>Point me at the QR code</Led>
               )}
@@ -223,7 +235,7 @@ const CORNER = 44;
 /** Stage's coral for the viewfinder: no theme token, local to the scanner. */
 const CORAL = "#ff7a66";
 
-function Corner({ at, color }: { at: "tl" | "tr" | "bl" | "br"; color: string; }) {
+function Corner({ at, color }: { at: "tl" | "tr" | "bl" | "br"; color: string }) {
   const palette = usePalette();
   const styles = makeStyles(palette);
   const top = at[0] === "t";
@@ -234,7 +246,6 @@ function Corner({ at, color }: { at: "tl" | "tr" | "bl" | "br"; color: string; }
         styles.corner,
         {
           borderColor: color,
-          shadowColor: color,
           borderStyle: color === CORAL ? "dotted" : "solid",
           [top ? "top" : "bottom"]: 0,
           [left ? "left" : "right"]: 0,
@@ -258,7 +269,11 @@ function Viewfinder({ read }: { read: boolean }) {
       cancelAnimation(t);
       return;
     }
-    t.value = withRepeat(withTiming(1, { duration: 1800, easing: Easing.inOut(Easing.quad) }), -1, true);
+    t.value = withRepeat(
+      withTiming(1, { duration: 1800, easing: Easing.inOut(Easing.quad) }),
+      -1,
+      true,
+    );
     return () => cancelAnimation(t);
   }, [sweeping, t]);
   const line = useAnimatedStyle(() => ({ transform: [{ translateY: t.value * (RETICLE - 2) }] }));
@@ -274,70 +289,67 @@ function Viewfinder({ read }: { read: boolean }) {
   );
 }
 
-const makeStyles = themedStyles((p: Palette) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: "#000" },
-  overlay: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    paddingHorizontal: theme.gutter,
-  },
-  bar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  pressed: { opacity: 0.6 },
-  centre: { flex: 1, alignItems: "center", justifyContent: "center", gap: theme.space(4) },
-  reticle: { width: RETICLE, height: RETICLE },
-  corner: {
-    position: "absolute",
-    width: CORNER,
-    height: CORNER,
-    shadowOpacity: 0.9,
-    shadowRadius: theme.stage.glow,
-    shadowOffset: { width: 0, height: 0 },
-  },
-  scanLine: {
-    position: "absolute",
-    left: theme.space(3),
-    right: theme.space(3),
-    top: 0,
-    height: 2,
-    backgroundColor: CORAL,
-    shadowColor: CORAL,
-    shadowOpacity: 1,
-    shadowRadius: theme.stage.glow,
-    shadowOffset: { width: 0, height: 0 },
-  },
-  footer: { flexDirection: "row", alignItems: "center", gap: theme.space(2) },
-  // The globe fills ~60% of its box.
-  footerPew: { margin: -theme.space(2) },
-  footerText: { flex: 1 },
-  error: { color: p.color.danger, fontSize: theme.font.body },
-  permissionTitle: {
-    color: p.color.text,
-    fontFamily: theme.display.semibold,
-    fontSize: 18,
-    letterSpacing: 0.4,
-  },
-  permissionBody: {
-    color: p.color.textDim,
-    fontSize: 15,
-    lineHeight: 21,
-    textAlign: "center",
-    paddingHorizontal: theme.space(4),
-  },
-  allow: {
-    minHeight: theme.size.touch,
-    justifyContent: "center",
-    paddingVertical: theme.space(3.5),
-    paddingHorizontal: theme.space(8),
-  },
-  allowText: { color: p.color.text, fontSize: 16, fontWeight: "700" },
-  secondary: {
-    minHeight: theme.size.touch,
-    justifyContent: "center",
-    paddingVertical: theme.space(2),
-    paddingHorizontal: theme.space(8),
-  },
-  secondaryText: { color: p.color.text, fontSize: 15, fontWeight: "600" },
-}));
+const makeStyles = themedStyles((p: Palette) =>
+  StyleSheet.create({
+    root: { flex: 1, backgroundColor: "#000" },
+    overlay: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      right: 0,
+      bottom: 0,
+      paddingHorizontal: theme.gutter,
+    },
+    bar: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+    pressed: { opacity: 0.6 },
+    centre: { flex: 1, alignItems: "center", justifyContent: "center", gap: theme.space(4) },
+    reticle: { width: RETICLE, height: RETICLE },
+    corner: {
+      position: "absolute",
+      width: CORNER,
+      height: CORNER,
+      shadowOpacity: 0.9,
+      shadowRadius: theme.stage.glow,
+      shadowOffset: { width: 0, height: 0 },
+    },
+    scanLine: {
+      position: "absolute",
+      left: theme.space(3),
+      right: theme.space(3),
+      top: 0,
+      height: 2,
+      backgroundColor: CORAL,
+    },
+    footer: { flexDirection: "row", alignItems: "center", gap: theme.space(2) },
+    // The globe fills ~60% of its box.
+    footerPew: { margin: -theme.space(2) },
+    footerText: { flex: 1 },
+    error: { color: p.color.danger, fontSize: theme.font.body },
+    permissionTitle: {
+      color: p.color.text,
+      ...headlineFace(p.scheme),
+      fontSize: 18,
+    },
+    permissionBody: {
+      color: p.color.textDim,
+      fontSize: 15,
+      lineHeight: 21,
+      textAlign: "center",
+      paddingHorizontal: theme.space(4),
+    },
+    allow: {
+      minHeight: theme.size.touch,
+      justifyContent: "center",
+      paddingVertical: theme.space(3.5),
+      paddingHorizontal: theme.space(8),
+    },
+    allowText: { color: p.color.text, fontSize: 16, fontWeight: "700" },
+    secondary: {
+      minHeight: theme.size.touch,
+      justifyContent: "center",
+      paddingVertical: theme.space(2),
+      paddingHorizontal: theme.space(8),
+    },
+    secondaryText: { color: p.color.text, fontSize: 15, fontWeight: "600" },
+  }),
+);

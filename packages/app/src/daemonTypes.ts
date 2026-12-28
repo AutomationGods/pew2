@@ -37,6 +37,8 @@ export type ImageEntry =
 export interface PermissionRequest {
   requestId: string;
   title: string;
+  /** The command, file or address behind a title that does not already say it. */
+  detail?: string;
   options: { optionId: string; name: string }[];
 }
 

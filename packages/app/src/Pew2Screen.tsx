@@ -18,9 +18,7 @@ import { useAttachments } from "./ui/useAttachments";
 import { GOALS_PROVIDER_ID } from "./goalsAgent";
 import { startingConversation } from "./pendingSession";
 import { haptics } from "./ui/haptics";
-import { AgentColorProvider } from "./ui/stage/agentColor";
 import { usePalette } from "./ui/appearance";
-import { pewInk } from "./pew/palette";
 import { useReducedMotion } from "./ui/useReducedMotion";
 import { useTypingState } from "./ui/useKeyboardLift";
 import { useDrawer } from "./ui/useDrawer";
@@ -35,7 +33,13 @@ import { useHomeState } from "./useHomeState";
 import { useSheetState } from "./useSheetState";
 import { PaneBody } from "./ui/PaneBody";
 import { EdgeSwipeStrip, PaneCloser } from "./ui/DrawerLayer";
-import { conversationView, isWorking, pickActive, STATUS_BAR_STYLE } from "./screenPolicy";
+import {
+  agentSelector,
+  conversationView,
+  isWorking,
+  pickActive,
+  STATUS_BAR_STYLE,
+} from "./screenPolicy";
 import {
   useJumpFade,
   useProjectSelection,
@@ -154,10 +158,6 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
   // `projectSourceKey`: `daemon.sessions` is still what the computation reads,
   // but it is no longer what decides whether to run it.
   const activeId = active?.id;
-  // The agent's colour as Stage lights it: brand hue, lifted until it reads on
-  // the canvas. Every LED label, sheet strip and selected outline uses it.
-  // Cheap and pure; the React Compiler memoizes it.
-  const agentInk = pewInk(active?.color);
   const daemonSessions = daemon.sessions;
   const { projects, selectedProjectPath, selectProject } = useProjectSelection(
     daemon,
@@ -216,9 +216,8 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
     composer,
     typingRef,
     drawerRows,
-    selectedProjectPath,
   });
-  const { carouselOpen, setCarouselOpen, closeCarousel, carouselAgents } = homeState;
+  const { carouselOpen, setCarouselOpen, closeCarousel, carouselAgents, chooseAgent } = homeState;
 
   useEffect(() => {
     // Every transcript opens on its newest message, so it starts at the bottom
@@ -331,6 +330,16 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
     openComposerPicker,
   });
 
+  const activeName = active?.name;
+  const onHome = !inThread && !daemon.restoreTarget;
+  const dockSelectors = useMemo(
+    () =>
+      onHome && activeName
+        ? [agentSelector(activeName, chooseAgent), ...composerSelectors]
+        : composerSelectors,
+    [onHome, activeName, chooseAgent, composerSelectors],
+  );
+
   // Images the agent named by path live on the desktop, and the socket is the
   // only way to them. Provided here rather than passed down because pictures
   // also appear inside markdown, well below anything this screen renders
@@ -347,167 +356,165 @@ export function Pew2({ pairing, onUnpair }: { pairing: Pairing; onUnpair: () => 
 
   return (
     <ImageResolverProvider value={imageResolver}>
-      <AgentColorProvider value={agentInk}>
-        <View style={[styles.root, { backgroundColor: palette.color.bg }]}>
-          <StatusBar style={STATUS_BAR_STYLE[palette.scheme]} />
+      <View style={[styles.root, { backgroundColor: palette.color.bg }]}>
+        <StatusBar style={STATUS_BAR_STYLE[palette.scheme]} />
 
-          <DrawerLayer
-            gesture={drawerSwipe}
-            open={menuOpen}
-            daemon={daemon}
-            rows={drawerRows}
-            activeId={activeId}
-            openSession={openSession}
-            newConversation={newConversation}
-            projects={projects}
-            selectedProjectPath={selectedProjectPath}
-            selectProject={selectProject}
-            reduceMotion={reduceMotion}
-            remote={pairing.remote}
-            openConnection={openConnection}
-            closeMenu={closeMenu}
-            gg={gg}
-            refreshGoals={refreshGoals}
-            openGoal={openGoal}
-            deleteGoal={deleteGoal}
-            openNewGoal={openNewGoal}
-            showAllGoals={showAllGoals}
-          />
+        <DrawerLayer
+          gesture={drawerSwipe}
+          open={menuOpen}
+          daemon={daemon}
+          rows={drawerRows}
+          activeId={activeId}
+          openSession={openSession}
+          newConversation={newConversation}
+          projects={projects}
+          selectedProjectPath={selectedProjectPath}
+          selectProject={selectProject}
+          reduceMotion={reduceMotion}
+          remote={pairing.remote}
+          openConnection={openConnection}
+          closeMenu={closeMenu}
+          gg={gg}
+          refreshGoals={refreshGoals}
+          openGoal={openGoal}
+          deleteGoal={deleteGoal}
+          openNewGoal={openNewGoal}
+          showAllGoals={showAllGoals}
+        />
 
-          {/* The conversation pane. Slides right to reveal the drawer beneath. */}
-          <Reanimated.View style={[styles.pane, { backgroundColor: palette.color.bg }, paneSlide]}>
-            {/* Starts below the nav: this strip is the hit target for anything it
+        {/* The conversation pane. Slides right to reveal the drawer beneath. */}
+        <Reanimated.View style={[styles.pane, { backgroundColor: palette.color.bg }, paneSlide]}>
+          {/* Starts below the nav: this strip is the hit target for anything it
           covers, and over the nav it would swallow taps on the menu button. */}
-            <EdgeSwipeStrip
-              hidden={menuOpen}
-              gesture={edgeSwipeClosed}
-              style={[styles.edgeSwipe, { top: insets.top + navHeight }]}
-            />
-            {/* Full-bleed on both edges: the thread runs behind the status bar and
+          <EdgeSwipeStrip
+            hidden={menuOpen}
+            gesture={edgeSwipeClosed}
+            style={[styles.edgeSwipe, { top: insets.top + navHeight }]}
+          />
+          {/* Full-bleed on both edges: the thread runs behind the status bar and
           down to the home indicator, and a CanvasCover covers each of those
           regions, so content fades out into the canvas colour at both ends
           rather than meeting a solid band. The dock carries the bottom inset
           itself. */}
-            <SafeAreaView style={styles.paneInner} edges={[]}>
-              <ScreenTopBar
-                daemon={daemon}
-                goals={goals}
-                insets={insets}
-                navHeight={navHeight}
-                setNavHeight={setNavHeight}
-                setMenuOpen={setMenuOpen}
-                setNewChatOpen={setNewChatOpen}
-                sessionTitle={sessionTitle}
-                inThread={inThread}
-                holdingRestore={holdingRestore}
-                active={active}
-                voiceAvailable={voice.available}
-                onStartCall={() => voice.startCall(daemon.sessionId)}
-              />
+          <SafeAreaView style={styles.paneInner} edges={[]}>
+            <ScreenTopBar
+              daemon={daemon}
+              goals={goals}
+              insets={insets}
+              navHeight={navHeight}
+              setNavHeight={setNavHeight}
+              setMenuOpen={setMenuOpen}
+              setNewChatOpen={setNewChatOpen}
+              openConnection={openConnection}
+              sessionTitle={sessionTitle}
+              inThread={inThread}
+              holdingRestore={holdingRestore}
+              voiceAvailable={voice.available}
+              onStartCall={() => voice.startCall(daemon.sessionId)}
+            />
 
-              {/* The one thing the keyboard moves: the thread and the dock ride up as a
+            {/* The one thing the keyboard moves: the thread and the dock ride up as a
           single transform, so the gap between them never changes and nothing
           re-lays out on the keyboard's clock. */}
-              <Reanimated.View style={[styles.body, keyboard.pane]}>
-                <PaneBody
-                  daemon={daemon}
-                  home={homeState}
-                  inThread={inThread}
-                  threadKey={threadKey}
-                  scroller={scroller}
-                  shownTurns={shownTurns}
-                  holdingRestore={holdingRestore}
-                  launching={launching}
-                  launchTitle={launchTitle}
-                  threadTop={threadTop}
-                  threadBottom={threadBottom}
-                  working={working}
-                  indicatorTop={insets.top + navHeight}
-                  indicatorBottom={dockHeight + stripsHeight}
-                  setAtBottom={setAtBottom}
-                  openThought={openThought}
-                  retrySend={retrySend}
-                  keyboard={keyboard}
-                  active={active}
-                  homeWaited={homeWaited}
-                  reduceMotion={reduceMotion}
-                  openSession={openSession}
-                  goals={gg.goals}
-                  openGoalsDrawer={openGoalsDrawer}
-                />
-
-                <PaneDock
-                  styles={styles}
-                  daemon={daemon}
-                  composer={composer}
-                  scroller={scroller}
-                  atBottom={atBottom}
-                  setAtBottom={setAtBottom}
-                  jumpOpacity={jumpOpacity}
-                  reduceMotion={reduceMotion}
-                  dockHeight={dockHeight}
-                  stripsHeight={stripsHeight}
-                  setStripsHeight={setStripsHeight}
-                  setDockHeights={setDockHeights}
-                  typing={typing}
-                  bottomInset={insets.bottom}
-                  queuedHere={queuedHere}
-                  cancelQueued={cancelQueued}
-                  active={active}
-                  openSessionId={openSessionId}
-                  openCommands={openCommands}
-                  openContext={openContext}
-                  openChecklist={openChecklist}
-                  stripsHere={stripsHere}
-                  planHere={planHere}
-                  selectors={composerSelectors}
-                  send={send}
-                  attachments={attachments}
-                  openAttach={openAttach}
-                  removeAttachment={removeAttachment}
-                  dictation={dictation}
-                />
-              </Reanimated.View>
-
-              {/* Outside the lifted pane: a sheet belongs to the screen's bottom edge,
-          not to the composer, so it must not ride up with the keyboard. */}
-              <PaneSheets
-                sheets={sheetState}
-                attach={attachState}
+            <Reanimated.View style={[styles.body, keyboard.pane]}>
+              <PaneBody
                 daemon={daemon}
-                goals={goals}
-                pairing={pairing}
-                onUnpair={onUnpair}
-                pickCommand={pickCommand}
-                projects={projects}
-                startNewChat={startNewChat}
-                carouselOpen={carouselOpen}
-                carouselAgents={carouselAgents}
-                activeId={activeId}
-                closeCarousel={closeCarousel}
-                mode={mode}
-                newGoalOpen={newGoalOpen}
-                newGoalPrefill={newGoalPrefill}
-                answerPermission={answerPermission}
-                send={send}
+                home={homeState}
+                inThread={inThread}
+                threadKey={threadKey}
+                scroller={scroller}
+                shownTurns={shownTurns}
+                holdingRestore={holdingRestore}
+                launching={launching}
+                launchTitle={launchTitle}
+                threadTop={threadTop}
+                threadBottom={threadBottom}
+                working={working}
+                indicatorTop={insets.top + navHeight}
+                indicatorBottom={dockHeight + stripsHeight}
+                setAtBottom={setAtBottom}
+                openThought={openThought}
+                retrySend={retrySend}
+                keyboard={keyboard}
+                active={active}
+                homeWaited={homeWaited}
+                reduceMotion={reduceMotion}
+                openSession={openSession}
+                goals={gg.goals}
+                openGoalsDrawer={openGoalsDrawer}
               />
 
-              {/* While the drawer is open the pane itself is the way back: tapping
+              <PaneDock
+                styles={styles}
+                daemon={daemon}
+                composer={composer}
+                scroller={scroller}
+                atBottom={atBottom}
+                setAtBottom={setAtBottom}
+                jumpOpacity={jumpOpacity}
+                reduceMotion={reduceMotion}
+                dockHeight={dockHeight}
+                stripsHeight={stripsHeight}
+                setStripsHeight={setStripsHeight}
+                setDockHeights={setDockHeights}
+                typing={typing}
+                bottomInset={insets.bottom}
+                queuedHere={queuedHere}
+                cancelQueued={cancelQueued}
+                active={active}
+                openSessionId={openSessionId}
+                openCommands={openCommands}
+                openContext={openContext}
+                openChecklist={openChecklist}
+                stripsHere={stripsHere}
+                planHere={planHere}
+                selectors={dockSelectors}
+                send={send}
+                attachments={attachments}
+                openAttach={openAttach}
+                removeAttachment={removeAttachment}
+                dictation={dictation}
+              />
+            </Reanimated.View>
+
+            {/* Outside the lifted pane: a sheet belongs to the screen's bottom edge,
+          not to the composer, so it must not ride up with the keyboard. */}
+            <PaneSheets
+              sheets={sheetState}
+              attach={attachState}
+              daemon={daemon}
+              goals={goals}
+              pairing={pairing}
+              onUnpair={onUnpair}
+              pickCommand={pickCommand}
+              projects={projects}
+              startNewChat={startNewChat}
+              carouselOpen={carouselOpen}
+              carouselAgents={carouselAgents}
+              activeId={activeId}
+              closeCarousel={closeCarousel}
+              mode={mode}
+              newGoalOpen={newGoalOpen}
+              newGoalPrefill={newGoalPrefill}
+              answerPermission={answerPermission}
+              send={send}
+            />
+
+            {/* While the drawer is open the pane itself is the way back: tapping
           anywhere on it closes, which matches the push metaphor better than a
           separate dimming layer would. */}
-              <PaneCloser shown={menuOpen} gesture={edgeSwipeOpen} onClose={closeMenuWithTap} />
-            </SafeAreaView>
-          </Reanimated.View>
+            <PaneCloser shown={menuOpen} gesture={edgeSwipeOpen} onClose={closeMenuWithTap} />
+          </SafeAreaView>
+        </Reanimated.View>
 
-          <CallScreen
-            call={voice.state}
-            onHangUp={voice.hangUp}
-            onMute={voice.setMuted}
-            onSpeaker={voice.setSpeaker}
-            onRetry={voice.retry}
-          />
-        </View>
-      </AgentColorProvider>
+        <CallScreen
+          call={voice.state}
+          onHangUp={voice.hangUp}
+          onMute={voice.setMuted}
+          onSpeaker={voice.setSpeaker}
+          onRetry={voice.retry}
+        />
+      </View>
     </ImageResolverProvider>
   );
 }

@@ -20,8 +20,7 @@ import type { Session, Turn } from "./useDaemon";
 declare const __DEV__: boolean;
 
 /** Enabled by default in development so the UI can be reviewed with content. */
-export const USE_FIXTURES =
-  __DEV__ && process.env.EXPO_PUBLIC_PEW2_FIXTURES !== "0";
+export const USE_FIXTURES = __DEV__ && process.env.EXPO_PUBLIC_PEW2_FIXTURES !== "0";
 
 /** Every fixture id starts with this so they can be told from real sessions. */
 export const FIXTURE_PREFIX = "fixture-";
@@ -49,6 +48,30 @@ function turns(sessionId: string, entries: [Turn["role"], string][]): Turn[] {
  */
 export function sampleSessions(now: number = Date.now()): Session[] {
   return [
+    {
+      id: "fixture-in-progress",
+      providerId: "claude-code",
+      title: "Move settings to the new store",
+      startedAt: now - 8 * 60 * 1000,
+      cwd: "/code/northwind",
+      busy: true,
+      configOptions: [],
+      turns: [
+        ...turns("fixture-in-progress", [["user", "Move settings to the new store"]]),
+        {
+          id: "fixture-in-progress:plan",
+          role: "plan",
+          text: "",
+          plan: [
+            { content: "Read the current settings module", status: "completed" },
+            { content: "Write the new store", status: "completed" },
+            { content: "Move the callers over", status: "in_progress" },
+            { content: "Remove the old module", status: "pending" },
+            { content: "Run the tests", status: "pending" },
+          ],
+        },
+      ],
+    },
     {
       id: "fixture-auth-refactor",
       providerId: "claude-code",
@@ -121,10 +144,7 @@ export function sampleSessions(now: number = Date.now()): Session[] {
       configOptions: [],
       turns: turns("fixture-interrupted", [
         ["user", "Upgrade every dependency to latest"],
-        [
-          "thought",
-          "Checking which upgrades are breaking before touching the lockfile.",
-        ],
+        ["thought", "Checking which upgrades are breaking before touching the lockfile."],
         [
           "agent",
           "Starting with the safe patch and minor bumps, then I'll list the majors separately for you to decide on.",

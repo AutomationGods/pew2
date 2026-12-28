@@ -1,6 +1,6 @@
 /**
- * Home's state: the greeting, the agent carousel Pew opens, the recent-chat
- * cards and the status line. Split out of `Pew2Screen.tsx`.
+ * Home's state: the board of chats, the greeting, the agent carousel and the
+ * status line. Split out of `Pew2Screen.tsx`.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Keyboard } from "react-native";
@@ -8,9 +8,11 @@ import type { Provider, useDaemon } from "./useDaemon";
 import type { useLiveDaemon } from "./useLiveDaemon";
 import { isGoalsProvider } from "./goalsAgent";
 import { greetingFor, hashSeed } from "./greeting";
+import { buildHomeBoard, planProgress, type PlanProgress } from "./homeBoard";
 import { orderProvidersByRecency } from "./providerRecency";
 import { useDevKeyboardLoop } from "./devHarness";
 import type { ComposerDockHandle } from "./ui/ComposerDock";
+import { haptics } from "./ui/haptics";
 import type { useTypingState } from "./ui/useKeyboardLift";
 
 /** Pew's smile on home before the agent switcher opens and carries it on. */
@@ -25,7 +27,6 @@ interface Options {
   composer: RefObject<ComposerDockHandle | null>;
   typingRef: ReturnType<typeof useTypingState>["typingRef"];
   drawerRows: ReturnType<typeof useLiveDaemon>["drawerRows"];
-  selectedProjectPath: string | undefined;
 }
 
 export function useHomeState({
@@ -37,9 +38,7 @@ export function useHomeState({
   composer,
   typingRef,
   drawerRows,
-  selectedProjectPath,
 }: Options) {
-  const activeId = active?.id;
   // Counts arrivals at the empty state, which is the only screen the greeting
   // appears on.
   //
@@ -54,7 +53,7 @@ export function useHomeState({
     if (!inThread) setGreetingRound((round) => round + 1);
   }, [inThread, threadKey]);
 
-  // Home's agent carousel (tap Pew) and its recent-chat cards.
+  // Home's agent carousel (tap Pew, or the composer's agent chip).
   const [carouselOpen, setCarouselOpen] = useState(() => devSheet === "carousel");
   // While you're typing, a tap on Pew is far more likely a stray thumb than a
   // wish to switch agent: it only puts the keyboard away. Tapped again with
@@ -81,23 +80,47 @@ export function useHomeState({
     }, PEW_HANDOFF_MS);
     // `typingRef` is a ref from `useTypingState`, stable for the component's life.
   }, [typingRef]);
+  /** The composer's agent chip: no Pew to hand a smile over from, so no wait. */
+  const chooseAgent = useCallback(() => {
+    Keyboard.dismiss();
+    setCarouselOpen(true);
+  }, []);
   const closeCarousel = useCallback(() => setCarouselOpen(false), []);
   const carouselAgents = useMemo(
     () =>
       orderProvidersByRecency(daemon.providers, drawerRows).filter((p) => p.available !== false),
     [daemon.providers, drawerRows],
   );
-  const homeChats = useMemo(
-    () =>
-      drawerRows
-        .filter(
-          (row) =>
-            row.providerId === activeId &&
-            (!selectedProjectPath || row.cwd === selectedProjectPath),
-        )
-        .slice(0, 6)
-        .map((row) => ({ id: row.id, title: row.title || "Untitled", startedAt: row.startedAt })),
-    [drawerRows, activeId, selectedProjectPath],
+  // Every agent's chats, not just the selected one's: what is waiting on you
+  // is waiting whichever agent you last used.
+  const { asks } = daemon.gg;
+  const { sessions, providers, answerSession } = daemon;
+  const board = useMemo(() => {
+    const questions: Record<string, string | undefined> = {};
+    for (const [id, open] of Object.entries(asks)) {
+      const first = open?.[0];
+      if (first) questions[id] = first.questions[0]?.question ?? "A question for you";
+    }
+    const progress: Record<string, PlanProgress | undefined> = {};
+    // Off screen while a chat is open, and this runs on every streamed chunk.
+    if (!inThread) {
+      for (const session of sessions)
+        if (session.busy) progress[session.id] = planProgress(session.turns);
+    }
+    return buildHomeBoard({
+      rows: drawerRows,
+      questions,
+      progress,
+      agentName: (id) => providers.find((p) => p.id === id)?.name,
+    });
+  }, [asks, sessions, providers, drawerRows, inThread]);
+  const answerFromHome = useCallback(
+    (sessionId: string, requestId: string, optionId: string, deny: boolean) => {
+      if (!answerSession(sessionId, requestId, optionId)) return;
+      if (deny) haptics.warned();
+      else haptics.sent();
+    },
+    [answerSession],
   );
   const homeStatus = [
     daemon.busy
@@ -125,10 +148,12 @@ export function useHomeState({
     carouselOpen,
     setCarouselOpen,
     openCarousel,
+    chooseAgent,
     closeCarousel,
     pewSmiling,
     carouselAgents,
-    homeChats,
+    board,
+    answerFromHome,
     homeStatus,
     greeting,
   };

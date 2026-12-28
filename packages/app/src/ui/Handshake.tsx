@@ -39,7 +39,10 @@ function Packet({ width, offset }: { width: SharedValue<number>; offset: number 
   }, [t]);
   const style = useAnimatedStyle(() => {
     const p = (t.value + offset) % 1;
-    return { transform: [{ translateX: p * Math.max(0, width.value - PACKET) }], opacity: Math.sin(p * Math.PI) };
+    return {
+      transform: [{ translateX: p * Math.max(0, width.value - PACKET) }],
+      opacity: Math.sin(p * Math.PI),
+    };
   });
   return <Animated.View style={[styles.packet, style]} />;
 }
@@ -59,7 +62,14 @@ export function Handshake({ phase }: Props) {
   return (
     <View style={styles.row}>
       <View style={styles.end}>
-        <Pew size={PEW} mood={paired ? "happy" : "idle"} interactive onPress={() => haptics.poke()} accessibilityLabel="This phone" style={styles.pew} />
+        <Pew
+          size={PEW}
+          mood={paired ? "happy" : "idle"}
+          interactive
+          onPress={() => haptics.poke()}
+          accessibilityLabel="This phone"
+          style={styles.pew}
+        />
         <Led tone="dim">Phone</Led>
       </View>
 
@@ -74,7 +84,11 @@ export function Handshake({ phase }: Props) {
         {paired ? (
           <View style={styles.lineSolid} />
         ) : (
-          <DashedRule dotted weight={2} color={failed ? withAlpha(palette.color.danger, 0.5) : palette.stage.dash} />
+          <DashedRule
+            dotted
+            weight={2}
+            color={failed ? withAlpha(palette.color.danger, 0.5) : palette.stage.dash}
+          />
         )}
         {phase === "pairing" && !reduce ? (
           <>
@@ -88,7 +102,9 @@ export function Handshake({ phase }: Props) {
         <Pew
           size={PEW}
           mood={paired ? "happy" : failed ? "oops" : "sleepy"}
-          color={paired ? palette.color.success : failed ? palette.color.danger : palette.color.textFaint}
+          color={
+            paired ? palette.color.success : failed ? palette.color.danger : palette.color.textFaint
+          }
           accessibilityLabel="Your computer"
           style={styles.pew}
         />
@@ -98,32 +114,26 @@ export function Handshake({ phase }: Props) {
   );
 }
 
-const makeStyles = themedStyles((p: Palette) => StyleSheet.create({
-  row: { flexDirection: "row", alignItems: "center", marginTop: theme.space(4) },
-  end: { alignItems: "center", width: PEW },
-  // The globe fills ~60% of its box, so its box already leaves air under it;
-  // the label sits just below that with a little more.
-  pew: { marginBottom: theme.space(1) },
-  wire: { flex: 1, height: PACKET, justifyContent: "center", marginBottom: theme.space(4) },
-  lineSolid: {
-    height: 2,
-    borderRadius: 1,
-    backgroundColor: p.color.success,
-    shadowColor: p.color.success,
-    shadowOpacity: 0.9,
-    shadowRadius: theme.stage.glow,
-    shadowOffset: { width: 0, height: 0 },
-  },
-  packet: {
-    position: "absolute",
-    left: 0,
-    width: PACKET,
-    height: PACKET,
-    borderRadius: PACKET / 2,
-    backgroundColor: p.color.accent,
-    shadowColor: p.color.accent,
-    shadowOpacity: 1,
-    shadowRadius: theme.stage.glow,
-    shadowOffset: { width: 0, height: 0 },
-  },
-}));
+const makeStyles = themedStyles((p: Palette) =>
+  StyleSheet.create({
+    row: { flexDirection: "row", alignItems: "center", marginTop: theme.space(4) },
+    end: { alignItems: "center", width: PEW },
+    // The globe fills ~60% of its box, so its box already leaves air under it;
+    // the label sits just below that with a little more.
+    pew: { marginBottom: theme.space(1) },
+    wire: { flex: 1, height: PACKET, justifyContent: "center", marginBottom: theme.space(4) },
+    lineSolid: {
+      height: 2,
+      borderRadius: 1,
+      backgroundColor: p.color.success,
+    },
+    packet: {
+      position: "absolute",
+      left: 0,
+      width: PACKET,
+      height: PACKET,
+      borderRadius: PACKET / 2,
+      backgroundColor: p.color.accent,
+    },
+  }),
+);

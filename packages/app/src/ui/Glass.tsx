@@ -7,13 +7,7 @@
  * material rim instead of imitating glass with an opaque grey rectangle.
  */
 import { type ReactNode } from "react";
-import {
-  Platform,
-  StyleSheet,
-  View,
-  type StyleProp,
-  type ViewStyle,
-} from "react-native";
+import { Platform, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { BlurView } from "expo-blur";
 import { GlassView, isLiquidGlassAvailable } from "expo-glass-effect";
 import { LinearGradient } from "expo-linear-gradient";
@@ -77,10 +71,6 @@ const BLUR_HIGHLIGHT: Record<"control" | "raised", readonly [string, string, str
   raised: ["rgba(255,255,255,0.22)", "rgba(255,255,255,0.035)", "rgba(255,255,255,0)"],
   control: ["rgba(255,255,255,0.14)", "rgba(255,255,255,0.035)", "rgba(255,255,255,0)"],
 };
-const ACCESSIBLE_FILL: Record<"control" | "raised", string> = {
-  raised: "rgba(47,47,52,0.98)",
-  control: "rgba(35,35,39,0.96)",
-};
 const HIGHLIGHT_LOCATIONS = [0, 0.42, 1] as const;
 const HIGHLIGHT_START = { x: 0, y: 0 } as const;
 const HIGHLIGHT_END = { x: 0.9, y: 1 } as const;
@@ -96,6 +86,7 @@ export function Glass({
   const palette = usePalette();
   const reduceTransparency = useReduceTransparency();
   const { fill, rim } = palette.glass[tier];
+  const opaque = tier === "raised" ? palette.color.surfaceRaised : palette.color.surface;
 
   if (hasNativeLiquidGlass() && !reduceTransparency) {
     // Nothing is layered over the material, deliberately. `regular` is Apple's
@@ -109,7 +100,7 @@ export function Glass({
     return (
       <GlassView
         glassEffectStyle="regular"
-        colorScheme="dark"
+        colorScheme={palette.scheme}
         // Every pew2 control keeps its semantic Pressable as a child. Let that
         // child own hit-testing; otherwise UIVisualEffectView can swallow taps.
         isInteractive={interactive}
@@ -126,16 +117,13 @@ export function Glass({
       {!reduceTransparency && (
         <BlurView
           intensity={intensity}
-          tint="dark"
+          tint={palette.scheme}
           style={StyleSheet.absoluteFill}
           pointerEvents="none"
         />
       )}
       <View
-        style={[
-          StyleSheet.absoluteFill,
-          { backgroundColor: reduceTransparency ? ACCESSIBLE_FILL[tier] : fill },
-        ]}
+        style={[StyleSheet.absoluteFill, { backgroundColor: reduceTransparency ? opaque : fill }]}
         pointerEvents="none"
       />
       {!reduceTransparency && (

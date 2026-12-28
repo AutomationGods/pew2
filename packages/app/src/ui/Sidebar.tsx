@@ -9,10 +9,20 @@
  * panel itself is static. App owns the motion.
  */
 import { memo, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
-import { Alert, Dimensions, FlatList, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import {
+  Alert,
+  Dimensions,
+  FlatList,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { theme } from "../theme";
+import { headlineFace, theme } from "../theme";
 import { withAlpha } from "../motion";
 import { CircleButton, touchSlop } from "./controls";
 import { haptics } from "./haptics";
@@ -162,7 +172,16 @@ interface SessionRowProps {
  */
 const RAIL_SLEEP = [0, 5, 8, 3, 7, 2, 9, 4, 6, 1] as const;
 
-const SessionRow = memo(function SessionRow({ session, index, active, reduceMotion, paused, onOpen, meta, onLongPress }: SessionRowProps) {
+const SessionRow = memo(function SessionRow({
+  session,
+  index,
+  active,
+  reduceMotion,
+  paused,
+  onOpen,
+  meta,
+  onLongPress,
+}: SessionRowProps) {
   const palette = usePalette();
   const styles = makeStyles(palette);
   // Only rows that mount while the drawer is open cascade, captured at mount:
@@ -172,17 +191,33 @@ const SessionRow = memo(function SessionRow({ session, index, active, reduceMoti
   const agent = useAgentColor();
   const mark = rowMark(session);
   const when = shortWhen(session.startedAt);
-  const status = mark === "live" ? "Working" : mark === "attention" ? "Waiting on you" : mark === "unread" ? "New reply" : undefined;
+  const status =
+    mark === "live"
+      ? "Working"
+      : mark === "attention"
+        ? "Waiting on you"
+        : mark === "unread"
+          ? "New reply"
+          : undefined;
   return (
-    <Dissolve kind="row" delay={index * ROW_STAGGER_MS} enabled={!reduceMotion && revealing && index < STAGGERED_ROWS}>
-      {index > 0 && <DashedRule />}
+    <Dissolve
+      kind="row"
+      delay={index * ROW_STAGGER_MS}
+      enabled={!reduceMotion && revealing && index < STAGGERED_ROWS}
+    >
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={[session.title, status, meta ?? (when ? `${when} ago` : undefined)].filter(Boolean).join(", ")}
+        accessibilityLabel={[session.title, status, meta ?? (when ? `${when} ago` : undefined)]
+          .filter(Boolean)
+          .join(", ")}
         accessibilityState={{ selected: active }}
         onPress={() => onOpen(session.id)}
         onLongPress={onLongPress ? () => onLongPress(session.id) : undefined}
-        style={({ pressed }) => [styles.row, active && { backgroundColor: withAlpha(agent, 0.1) }, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.row,
+          active && { backgroundColor: withAlpha(agent, 0.1) },
+          pressed && styles.pressed,
+        ]}
       >
         {/* The title starts on the column's rail, under "Latest chats"; the
             status marker sits at the right edge beside the time, so a marked
@@ -190,8 +225,16 @@ const SessionRow = memo(function SessionRow({ session, index, active, reduceMoti
         <Text style={[styles.rowTitle, active && { color: agent }]} numberOfLines={1}>
           {session.title}
         </Text>
-        {mark ? <View style={styles.statusCol}><Pixel kind={mark} paused={paused} /></View> : null}
-        {when ? <Text style={styles.rowWhen} numberOfLines={1}>{when}</Text> : null}
+        {mark ? (
+          <View style={styles.statusCol}>
+            <Pixel kind={mark} paused={paused} />
+          </View>
+        ) : null}
+        {when ? (
+          <Text style={styles.rowWhen} numberOfLines={1}>
+            {when}
+          </Text>
+        ) : null}
       </Pressable>
     </Dissolve>
   );
@@ -231,7 +274,17 @@ function ListHead({ label, children }: { label: string; children?: ReactNode }) 
 }
 
 /** GG Goals' half of the drawer: its goals in the same row style as chats. */
-function GoalsSection({ goals, activeSessionId, reduceMotion, paused }: { goals: SidebarGoals; activeSessionId?: string; reduceMotion: boolean; paused: boolean }) {
+function GoalsSection({
+  goals,
+  activeSessionId,
+  reduceMotion,
+  paused,
+}: {
+  goals: SidebarGoals;
+  activeSessionId?: string;
+  reduceMotion: boolean;
+  paused: boolean;
+}) {
   const palette = usePalette();
   const styles = makeStyles(palette);
   const sorted = useMemo(() => sortGoals([...(goals.list ?? [])]), [goals.list]);
@@ -256,10 +309,14 @@ function GoalsSection({ goals, activeSessionId, reduceMotion, paused }: { goals:
       const goal = byId.get(id);
       if (!goal) return;
       haptics.warned();
-      Alert.alert("Delete goal?", `“${goal.name}” will be removed from GG Goals on your computer.`, [
-        { text: "Cancel", style: "cancel" },
-        { text: "Delete", style: "destructive", onPress: () => onDelete(goal) },
-      ]);
+      Alert.alert(
+        "Delete goal?",
+        `“${goal.name}” will be removed from GG Goals on your computer.`,
+        [
+          { text: "Cancel", style: "cancel" },
+          { text: "Delete", style: "destructive", onPress: () => onDelete(goal) },
+        ],
+      );
     },
     [byId, onDelete],
   );
@@ -290,7 +347,9 @@ function GoalsSection({ goals, activeSessionId, reduceMotion, paused }: { goals:
           goals.list === undefined && !goals.error ? (
             <HistorySkeleton label="Loading goals" />
           ) : (
-            <Text style={styles.empty} numberOfLines={2}>{goals.error ?? "No goals yet. Start one with New goal."}</Text>
+            <Text style={styles.empty} numberOfLines={2}>
+              {goals.error ?? "No goals yet. Start one with New goal."}
+            </Text>
           )
         }
         renderItem={({ item: goal, index }) => {
@@ -317,10 +376,23 @@ function GoalsSection({ goals, activeSessionId, reduceMotion, paused }: { goals:
 const PEEK_GOALS = 3;
 
 /** The compact goals block: same rows as GoalsSection, latest few only. */
-function GoalsPeek({ goals, activeSessionId, reduceMotion, paused }: { goals: SidebarGoals & { onAll: () => void }; activeSessionId?: string; reduceMotion: boolean; paused: boolean }) {
+function GoalsPeek({
+  goals,
+  activeSessionId,
+  reduceMotion,
+  paused,
+}: {
+  goals: SidebarGoals & { onAll: () => void };
+  activeSessionId?: string;
+  reduceMotion: boolean;
+  paused: boolean;
+}) {
   const palette = usePalette();
   const styles = makeStyles(palette);
-  const latest = useMemo(() => sortGoals([...(goals.list ?? [])]).slice(0, PEEK_GOALS), [goals.list]);
+  const latest = useMemo(
+    () => sortGoals([...(goals.list ?? [])]).slice(0, PEEK_GOALS),
+    [goals.list],
+  );
   const { onOpen } = goals;
   const open = useCallback(
     (id: string) => {
@@ -352,7 +424,9 @@ function GoalsPeek({ goals, activeSessionId, reduceMotion, paused }: { goals: Si
       </ListHead>
       {latest.length === 0 ? (
         <Text style={styles.empty} numberOfLines={2}>
-          {goals.list === undefined ? (goals.error ?? "Loading goals") : "No goals yet. Start one with New goal."}
+          {goals.list === undefined
+            ? (goals.error ?? "Loading goals")
+            : "No goals yet. Start one with New goal."}
         </Text>
       ) : (
         latest.map((goal, index) => {
@@ -377,39 +451,92 @@ function GoalsPeek({ goals, activeSessionId, reduceMotion, paused }: { goals: Si
 
 /** One agent on the rail: its Pew, a tinted tile when chosen (no edge bar: the user wants no coloured left edges anywhere), a status pixel. */
 const RailAgent = memo(function RailAgent({
-  provider, selected, mark, index, paused, reduceMotion, onPress,
-}: { provider: Provider; selected: boolean; mark: Mark; index: number; paused: boolean; reduceMotion: boolean; onPress: (id: string) => void }) {
+  provider,
+  selected,
+  mark,
+  index,
+  paused,
+  reduceMotion,
+  onPress,
+}: {
+  provider: Provider;
+  selected: boolean;
+  mark: Mark;
+  index: number;
+  paused: boolean;
+  reduceMotion: boolean;
+  onPress: (id: string) => void;
+}) {
   const palette = usePalette();
   const styles = makeStyles(palette);
   const enabled = provider.available;
   const ink = pewInk(provider.color);
   const [revealing] = useState(() => !paused);
-  const spoken = mark === "attention" ? "needs you" : mark === "live" ? "working" : mark === "unread" ? "new reply" : undefined;
+  const spoken =
+    mark === "attention"
+      ? "needs you"
+      : mark === "live"
+        ? "working"
+        : mark === "unread"
+          ? "new reply"
+          : undefined;
   return (
     <Dissolve kind="in" delay={index * ROW_STAGGER_MS} enabled={!reduceMotion && revealing}>
       <Pressable
         disabled={!enabled}
         accessibilityRole="button"
-        accessibilityLabel={enabled ? [provider.name, spoken].filter(Boolean).join(", ") : `${provider.name}, unavailable. ${provider.unavailableReason ?? ""}`}
+        accessibilityLabel={
+          enabled
+            ? [provider.name, spoken].filter(Boolean).join(", ")
+            : `${provider.name}, unavailable. ${provider.unavailableReason ?? ""}`
+        }
         accessibilityState={{ selected, disabled: !enabled }}
         onPress={() => {
           if (selected) return;
           haptics.select();
           onPress(provider.id);
         }}
-        style={({ pressed }) => [styles.railButton, selected && { backgroundColor: withAlpha(ink, 0.13) }, !enabled && styles.unavailable, pressed && styles.pressed]}
+        style={({ pressed }) => [
+          styles.railButton,
+          selected && { backgroundColor: withAlpha(ink, 0.13) },
+          !enabled && styles.unavailable,
+          pressed && styles.pressed,
+        ]}
       >
-        <Pew size={RAIL_PEW} color={provider.color} mood={!enabled ? "sleepy" : selected ? "idle" : "sleepy"} sleepKey={provider.id} sleepStyle={RAIL_SLEEP[index % RAIL_SLEEP.length]} paused={paused || !enabled} />
-        {mark && <View style={styles.railBadge}><Pixel kind={mark} color={mark === "attention" ? undefined : ink} paused={paused} /></View>}
+        <Pew
+          size={RAIL_PEW}
+          color={provider.color}
+          mood={!enabled ? "sleepy" : selected ? "idle" : "sleepy"}
+          sleepKey={provider.id}
+          sleepStyle={RAIL_SLEEP[index % RAIL_SLEEP.length]}
+          paused={paused || !enabled}
+        />
+        {mark && (
+          <View style={styles.railBadge}>
+            <Pixel kind={mark} color={mark === "attention" ? undefined : ink} paused={paused} />
+          </View>
+        )}
       </Pressable>
     </Dissolve>
   );
 });
 
-/** One project tab: dashed at rest, solid in the agent colour when chosen. */
+/** One project tab: outlined, in the accent when chosen. */
 const ALL_TAB = "\u0000all";
 
-const ProjectTab = memo(function ProjectTab({ path, label, a11y, selected, onSelect }: { path?: string; label: string; a11y: string; selected: boolean; onSelect: (path?: string) => void }) {
+const ProjectTab = memo(function ProjectTab({
+  path,
+  label,
+  a11y,
+  selected,
+  onSelect,
+}: {
+  path?: string;
+  label: string;
+  a11y: string;
+  selected: boolean;
+  onSelect: (path?: string) => void;
+}) {
   const palette = usePalette();
   const styles = makeStyles(palette);
   const agent = useAgentColor();
@@ -423,9 +550,15 @@ const ProjectTab = memo(function ProjectTab({ path, label, a11y, selected, onSel
         haptics.select();
         onSelect(path);
       }}
-      style={({ pressed }) => [styles.tab, selected ? { borderStyle: "solid", borderColor: agent, backgroundColor: withAlpha(agent, 0.1) } : null, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.tab,
+        selected ? { borderColor: agent, backgroundColor: withAlpha(agent, 0.1) } : null,
+        pressed && styles.pressed,
+      ]}
     >
-      <Text style={[styles.tabText, selected && { color: agent }]} numberOfLines={1}>{label}</Text>
+      <Text style={[styles.tabText, selected && { color: agent }]} numberOfLines={1}>
+        {label}
+      </Text>
     </Pressable>
   );
 });
@@ -461,7 +594,10 @@ function SidebarView({
   const rowsStill = !open || !appActive;
 
   // GG Coder and GG Goals pinned first, then most recently used.
-  const orderedProviders = useMemo(() => orderProvidersByRecency(providers, sessions), [providers, sessions]);
+  const orderedProviders = useMemo(
+    () => orderProvidersByRecency(providers, sessions),
+    [providers, sessions],
+  );
   const activeProvider = orderedProviders.find((p) => p.id === activeProviderId);
 
   // One status per agent for its rail Pew: needs you > working > unread.
@@ -477,7 +613,10 @@ function SidebarView({
     return out;
   }, [sessions]);
 
-  const selectedProject = useMemo(() => projects.find((project) => project.path === selectedProjectPath), [projects, selectedProjectPath]);
+  const selectedProject = useMemo(
+    () => projects.find((project) => project.path === selectedProjectPath),
+    [projects, selectedProjectPath],
+  );
   const tabItems = useMemo(() => projectTabItems(projects), [projects]);
   // Narrowed before the recent-work cap, or a project's older conversations
   // would be cut away by a window they were never in.
@@ -510,7 +649,11 @@ function SidebarView({
       importantForAccessibility={open ? "auto" : "no-hide-descendants"}
     >
       <View style={[styles.board, { paddingTop: insets.top + theme.headerInset }]}>
-        <View style={[styles.rail, { paddingBottom: insets.bottom + theme.space(4) }]} accessibilityRole="tablist" accessibilityLabel="Agents">
+        <View
+          style={[styles.rail, { paddingBottom: insets.bottom + theme.space(4) }]}
+          accessibilityRole="tablist"
+          accessibilityLabel="Agents"
+        >
           <DashedRule vertical style={styles.railEdge} />
           <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.railList}>
             {orderedProviders.map((provider, index) => (
@@ -537,14 +680,18 @@ function SidebarView({
             style={({ pressed }) => [styles.railButton, pressed && styles.pressed]}
           >
             <Ionicons name="settings-outline" size={22} color={palette.color.textDim} />
-            {update && <View style={styles.railBadge}><Pixel kind="attention" paused={rowsStill} /></View>}
+            {update && (
+              <View style={styles.railBadge}>
+                <Pixel kind="attention" paused={rowsStill} />
+              </View>
+            )}
           </Pressable>
         </View>
 
         <View style={styles.main}>
           <View style={styles.head}>
             <View style={styles.headTop}>
-              <Text style={[styles.agentName, { color: pewInk(activeProvider?.color) }]} numberOfLines={1}>
+              <Text style={styles.agentName} numberOfLines={1}>
                 {activeProvider?.name ?? "Agents"}
               </Text>
               {/* Full width now, so nothing of the conversation is left to tap:
@@ -566,14 +713,26 @@ function SidebarView({
           </View>
 
           {goals ? (
-            <GoalsSection goals={goals} activeSessionId={activeSessionId} reduceMotion={reduceMotion} paused={rowsStill} />
+            <GoalsSection
+              goals={goals}
+              activeSessionId={activeSessionId}
+              reduceMotion={reduceMotion}
+              paused={rowsStill}
+            />
           ) : (
             <>
-              {goalsPeek && <GoalsPeek goals={goalsPeek} activeSessionId={activeSessionId} reduceMotion={reduceMotion} paused={rowsStill} />}
+              {goalsPeek && (
+                <GoalsPeek
+                  goals={goalsPeek}
+                  activeSessionId={activeSessionId}
+                  reduceMotion={reduceMotion}
+                  paused={rowsStill}
+                />
+              )}
               {/* Horizontal tabs instead of a dropdown: the row scrolls, so many
                   projects still fit, and the choice is visible without a tap. */}
               {projects.length > 0 && (
-<FlatList
+                <FlatList
                   // Windowed: GG Coder can hold hundreds of projects, and
                   // mounting every dashed pill at once made switching to it
                   // visibly slower than to any other agent.
@@ -632,7 +791,9 @@ function SidebarView({
                     <HistorySkeleton />
                   ) : (
                     <Text style={styles.empty} numberOfLines={2}>
-                      {selectedProject ? `No chats in ${selectedProject.name} yet.` : "No chats yet. Send a message to start one."}
+                      {selectedProject
+                        ? `No chats in ${selectedProject.name} yet.`
+                        : "No chats yet. Send a message to start one."}
                     </Text>
                   )
                 }
@@ -651,116 +812,130 @@ function SidebarView({
           )}
         </View>
       </View>
-      {/* The drawer's edge, dashed like every other Stage rule. iOS draws a
-          dashed border only on a box with all four sides, so this is a dashed
-          box whose left, top and bottom run just outside the panel and are
-          clipped away, leaving the right edge and its curved corners. */}
+      {/* The drawer's edge: a box whose left, top and bottom run just outside
+          the panel and are clipped away, leaving the right edge and its
+          curved corners. */}
       <View style={styles.edge} pointerEvents="none" />
     </View>
   );
 }
 
-const makeStyles = themedStyles((p: Palette) => StyleSheet.create({
-  // Static lower layer: the conversation slides right to reveal it.
-  panel: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    bottom: 0,
-    backgroundColor: p.color.drawer,
-    borderTopRightRadius: theme.radius.pane,
-    borderBottomRightRadius: theme.radius.pane,
-    overflow: "hidden",
-  },
-  edge: {
-    position: "absolute",
-    top: -2,
-    bottom: -2,
-    left: -2,
-    right: 0,
-    borderWidth: 1,
-    borderStyle: "dashed",
-    // Brighter than an in-panel rule: it draws the drawer's curved edge
-    // against a canvas of nearly the same colour.
-    borderColor: p.scheme === "light" ? "rgba(0,0,0,0.22)" : "rgba(255,255,255,0.28)",
-    borderTopRightRadius: theme.radius.pane,
-    borderBottomRightRadius: theme.radius.pane,
-  },
-  board: { flex: 1, flexDirection: "row" },
-  pressed: { opacity: 0.6 },
-  unavailable: { opacity: 0.4 },
+const makeStyles = themedStyles((p: Palette) =>
+  StyleSheet.create({
+    // Static lower layer: the conversation slides right to reveal it.
+    panel: {
+      position: "absolute",
+      top: 0,
+      left: 0,
+      bottom: 0,
+      backgroundColor: p.color.drawer,
+      borderTopRightRadius: theme.radius.pane,
+      borderBottomRightRadius: theme.radius.pane,
+      overflow: "hidden",
+    },
+    edge: {
+      position: "absolute",
+      top: -2,
+      bottom: -2,
+      left: -2,
+      right: 0,
+      borderWidth: 1,
+      borderColor: p.color.border,
+      borderTopRightRadius: theme.radius.pane,
+      borderBottomRightRadius: theme.radius.pane,
+    },
+    board: { flex: 1, flexDirection: "row" },
+    pressed: { opacity: 0.6 },
+    unavailable: { opacity: 0.4 },
 
-  rail: {
-    width: RAIL_WIDTH,
-    alignItems: "center",
-  },
-  // A one-sided dashed border is not drawable on iOS: the rail's edge is a
-  // vertical dashed rule laid over it instead.
-  railEdge: { position: "absolute", top: 0, bottom: 0, right: 0 },
-  railList: { alignItems: "center", gap: theme.space(1), paddingBottom: theme.space(2) },
-  railButton: {
-    width: RAIL_BUTTON,
-    height: RAIL_BUTTON,
-    borderRadius: theme.space(4),
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  railBadge: { position: "absolute", top: theme.space(1), right: theme.space(1) },
+    rail: {
+      width: RAIL_WIDTH,
+      alignItems: "center",
+    },
+    // A one-sided dashed border is not drawable on iOS: the rail's edge is a
+    // vertical dashed rule laid over it instead.
+    railEdge: { position: "absolute", top: 0, bottom: 0, right: 0 },
+    railList: { alignItems: "center", gap: theme.space(1), paddingBottom: theme.space(2) },
+    railButton: {
+      width: RAIL_BUTTON,
+      height: RAIL_BUTTON,
+      borderRadius: theme.space(4),
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    railBadge: { position: "absolute", top: theme.space(1), right: theme.space(1) },
 
-  main: { flex: 1, minWidth: 0, paddingBottom: theme.space(4) },
-  head: { paddingHorizontal: COLUMN_PAD, gap: theme.space(1), minHeight: theme.size.control, justifyContent: "center" },
-  headTop: { flexDirection: "row", alignItems: "center", gap: theme.space(2) },
-  agentName: { flex: 1, minWidth: 0, fontFamily: theme.display.regular, fontSize: theme.font.title, letterSpacing: 0.5 },
+    main: { flex: 1, minWidth: 0, paddingBottom: theme.space(4) },
+    head: {
+      paddingHorizontal: COLUMN_PAD,
+      gap: theme.space(1),
+      minHeight: theme.size.control,
+      justifyContent: "center",
+    },
+    headTop: { flexDirection: "row", alignItems: "center", gap: theme.space(2) },
+    agentName: {
+      flex: 1,
+      minWidth: 0,
+      ...headlineFace(p.scheme),
+      color: p.color.text,
+      fontSize: theme.font.title,
+    },
 
-  tabScroller: { flexGrow: 0, marginTop: theme.space(4) },
-  tabs: { paddingHorizontal: COLUMN_PAD, gap: theme.space(2), alignItems: "center" },
-  tab: {
-    ...p.outline,
-    borderRadius: theme.radius.pill,
-    minHeight: theme.size.chip,
-    paddingHorizontal: theme.space(3),
-    justifyContent: "center",
-  },
-  tabText: { color: p.color.textDim, fontSize: theme.font.small },
+    tabScroller: { flexGrow: 0, marginTop: theme.space(4) },
+    tabs: { paddingHorizontal: COLUMN_PAD, gap: theme.space(2), alignItems: "center" },
+    tab: {
+      ...p.outline,
+      borderRadius: theme.radius.pill,
+      minHeight: theme.size.chip,
+      paddingHorizontal: theme.space(3),
+      justifyContent: "center",
+    },
+    tabText: { color: p.color.textDim, fontSize: theme.font.small },
 
-  peek: { marginBottom: theme.space(3) },
-  peekActions: { flexDirection: "row", alignItems: "center", gap: theme.space(3) },
-  listHead: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: theme.space(2),
-    paddingHorizontal: COLUMN_PAD,
-    marginTop: theme.space(5),
-    // Constant height with or without the action, so choosing a project never shoves the list.
-    minHeight: theme.size.touch,
-  },
-  ledAction: { minHeight: theme.size.touch, justifyContent: "center" },
+    peek: { marginBottom: theme.space(3) },
+    peekActions: { flexDirection: "row", alignItems: "center", gap: theme.space(3) },
+    listHead: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      gap: theme.space(2),
+      paddingHorizontal: COLUMN_PAD,
+      marginTop: theme.space(5),
+      // Constant height with or without the action, so choosing a project never shoves the list.
+      minHeight: theme.size.touch,
+    },
+    ledAction: { minHeight: theme.size.touch, justifyContent: "center" },
 
-  list: { flex: 1 },
-  listContent: { paddingHorizontal: COLUMN_PAD },
-  // The selected row's fill reaches a little past the rail on both sides
-  // (negative margin, matching padding), so the text itself stays on it.
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.space(2),
-    minHeight: theme.size.touch,
-    paddingVertical: theme.space(2),
-    marginHorizontal: -theme.space(2),
-    paddingHorizontal: theme.space(2),
-    borderRadius: theme.radius.sm,
-  },
-  statusCol: { width: STATUS_COL, alignItems: "center", justifyContent: "center" },
-  rowTitle: { flex: 1, color: p.color.text, fontSize: theme.font.body, lineHeight: theme.line.body },
-  rowWhen: { color: p.color.textDim, fontSize: theme.font.tiny },
-  empty: {
-    color: p.color.textDim,
-    fontSize: theme.font.small,
-    lineHeight: 20,
-    paddingTop: theme.space(2),
-  },
-}));
+    list: { flex: 1 },
+    listContent: { paddingHorizontal: COLUMN_PAD },
+    // The selected row's fill reaches a little past the rail on both sides
+    // (negative margin, matching padding), so the text itself stays on it.
+    row: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(2),
+      minHeight: theme.size.touch,
+      paddingVertical: theme.space(2),
+      marginHorizontal: -theme.space(2),
+      paddingHorizontal: theme.space(2),
+      borderRadius: theme.radius.sm,
+    },
+    statusCol: { width: STATUS_COL, alignItems: "center", justifyContent: "center" },
+    rowTitle: {
+      flex: 1,
+      color: p.color.text,
+      fontSize: theme.font.body,
+      lineHeight: theme.line.body,
+    },
+    rowWhen: { color: p.color.textDim, fontSize: theme.font.tiny },
+    empty: {
+      color: p.color.textDim,
+      fontSize: theme.font.small,
+      lineHeight: 20,
+      paddingTop: theme.space(2),
+    },
+  }),
+);
 
 // Memoized: a streamed chunk re-renders the screen many times a second, and
 // none of those chunks change anything here.

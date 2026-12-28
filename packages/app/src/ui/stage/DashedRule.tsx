@@ -1,13 +1,11 @@
 /**
- * Stage's divider: a 1pt dashed line.
+ * The app's divider: a quiet solid line, or dots where a wire is being drawn.
  *
- * React Native draws `borderStyle: "dashed"` only when all four sides carry it,
- * so this clips a dashed box to its top edge. A solid hairline would be the
- * only solid line in a dashed screen.
+ * React Native draws `borderStyle: "dotted"` only when all four sides carry it,
+ * so this clips a box to its top edge.
  */
 import { memo } from "react";
 import { View, type StyleProp, type ViewStyle } from "react-native";
-import { theme } from "../../theme";
 import { usePalette } from "../appearance";
 
 interface DashedRuleProps {
@@ -20,18 +18,34 @@ interface DashedRuleProps {
   style?: StyleProp<ViewStyle>;
 }
 
-function DashedRuleView({ color: colorProp, vertical = false, dotted = false, weight = 1, style }: DashedRuleProps) {
+function DashedRuleView({
+  color: colorProp,
+  vertical = false,
+  dotted = false,
+  weight = 1,
+  style,
+}: DashedRuleProps) {
   const palette = usePalette();
   const color = colorProp ?? palette.stage.dash;
   return (
     <View
-      style={[vertical ? { width: weight, alignSelf: "stretch", overflow: "hidden" } : { height: weight, alignSelf: "stretch", overflow: "hidden" }, style]}
+      style={[
+        vertical
+          ? { width: weight, alignSelf: "stretch", overflow: "hidden" }
+          : { height: weight, alignSelf: "stretch", overflow: "hidden" },
+        style,
+      ]}
       pointerEvents="none"
     >
       <View
         style={[
           vertical ? { width: weight * 4, flex: 1 } : { height: weight * 4 },
-          { borderWidth: weight, borderStyle: dotted ? "dotted" : "dashed", borderRadius: 1, borderColor: color },
+          {
+            borderWidth: weight,
+            borderStyle: dotted ? "dotted" : "solid",
+            borderRadius: 1,
+            borderColor: color,
+          },
         ]}
       />
     </View>
@@ -39,11 +53,3 @@ function DashedRuleView({ color: colorProp, vertical = false, dotted = false, we
 }
 
 export const DashedRule = memo(DashedRuleView);
-
-/** A resting card or chip outline: dashed, so a selected one (solid) stands out. */
-export const dashedOutline = {
-  borderWidth: 1,
-  borderStyle: "dashed",
-  borderColor: theme.stage.dash,
-} as const;
-

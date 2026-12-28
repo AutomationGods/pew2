@@ -32,7 +32,6 @@ import {
 import { usePalette } from "./appearance";
 import { themedStyles, type Palette } from "../palette";
 
-
 // ── Plan review ─────────────────────────────────────────────
 
 /** The plan as a document: its first heading, and its numbered steps (none when it has no list). */
@@ -54,7 +53,11 @@ function PlanReviewSheetView({
   plan?: PendingPlan;
   /** The daemon refuses `plan.decide` mid-turn, so every decision waits for idle. */
   busy: boolean;
-  onDecide: (generation: number, action: "accept" | "feedback" | "reject", feedback?: string) => void;
+  onDecide: (
+    generation: number,
+    action: "accept" | "feedback" | "reject",
+    feedback?: string,
+  ) => void;
 }) {
   const palette = usePalette();
   const styles = makeStyles(palette);
@@ -88,17 +91,26 @@ function PlanReviewSheetView({
       dismissLabel="Decide later"
       onClose={() => setDeferred(plan?.generation)}
     >
-      <StageScroll style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+      <StageScroll
+        style={styles.scroll}
+        contentContainerStyle={styles.body}
+        keyboardShouldPersistTaps="handled"
+      >
         {doc.steps.length > 0 ? (
           <>
-            <Text style={styles.sub} numberOfLines={1}>{`${doc.steps.length} step${doc.steps.length === 1 ? "" : "s"}`}</Text>
+            <Text
+              style={styles.sub}
+              numberOfLines={1}
+            >{`${doc.steps.length} step${doc.steps.length === 1 ? "" : "s"}`}</Text>
             <View>
               {doc.steps.map((step, i) => (
                 <Dissolve key={`${i}:${step}`} kind="row" delay={i * 50}>
                   {i > 0 ? <DashedRule /> : null}
                   <View style={styles.step}>
                     <Led style={styles.stepNum}>{String(i + 1).padStart(2, "0")}</Led>
-                    <Text style={styles.stepText} numberOfLines={2}>{step}</Text>
+                    <Text style={styles.stepText} numberOfLines={2}>
+                      {step}
+                    </Text>
                   </View>
                 </Dissolve>
               ))}
@@ -122,7 +134,12 @@ function PlanReviewSheetView({
         ) : null}
         {busy ? <Text style={styles.hint}>Agent is working. Decide when it finishes.</Text> : null}
         {/* decide() plays its own haptic (sent / warned), so the buttons stay quiet. */}
-        <StageButton label="Accept and build" disabled={busy} feel="none" onPress={() => decide("accept")} />
+        <StageButton
+          label="Accept and build"
+          disabled={busy}
+          feel="none"
+          onPress={() => decide("accept")}
+        />
         <View style={styles.row}>
           <StageButton
             compact
@@ -136,7 +153,15 @@ function PlanReviewSheetView({
               else setWriting(true);
             }}
           />
-          <StageButton compact kind="danger" style={styles.half} disabled={busy} feel="none" label="Reject" onPress={() => decide("reject")} />
+          <StageButton
+            compact
+            kind="danger"
+            style={styles.half}
+            disabled={busy}
+            feel="none"
+            label="Reject"
+            onPress={() => decide("reject")}
+          />
         </View>
       </StageScroll>
     </Sheet>
@@ -183,14 +208,25 @@ function GgControlStripView({
           style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && styles.pressed]}
           onPress={onToggleAutopilot}
         >
-          <Pew size={22} style={styles.pew} color={KEN_COLOR} mood={autopilot?.reviewing ? "thinking" : on ? "idle" : "sleepy"} paused={!on} />
+          <Pew
+            size={22}
+            style={styles.pew}
+            color={KEN_COLOR}
+            mood={autopilot?.reviewing ? "thinking" : on ? "idle" : "sleepy"}
+            paused={!on}
+          />
           <Text style={[styles.chipText, on && styles.chipTextOn]}>
             {autopilot?.reviewing ? "Ken is reviewing…" : on ? "Autopilot on" : "Autopilot"}
           </Text>
         </Pressable>
       ) : null}
       {showChecklist ? (
-        <PressScale accessibilityLabel="Checklist" feel="tap" style={styles.ledChip} onPress={onOpenChecklist}>
+        <PressScale
+          accessibilityLabel="Checklist"
+          feel="tap"
+          style={styles.ledChip}
+          onPress={onOpenChecklist}
+        >
           <Pixel kind="unread" />
           <Led>Checklist</Led>
         </PressScale>
@@ -231,7 +267,17 @@ function StateGlyph({ band }: { band: Band }) {
   return <View style={[styles.glyph, styles.glyphDue]} />;
 }
 
-function ChecklistRow({ item, band, busy, onRun }: { item: ChecklistItem; band: Band; busy: boolean; onRun: (prompt: string) => void }) {
+function ChecklistRow({
+  item,
+  band,
+  busy,
+  onRun,
+}: {
+  item: ChecklistItem;
+  band: Band;
+  busy: boolean;
+  onRun: (prompt: string) => void;
+}) {
   const palette = usePalette();
   const styles = makeStyles(palette);
   const [open, setOpen] = useState(false);
@@ -249,7 +295,9 @@ function ChecklistRow({ item, band, busy, onRun }: { item: ChecklistItem; band: 
           style={styles.itemMain}
         >
           <StateGlyph band={band} />
-          <Text style={styles.itemTitle} numberOfLines={1}>{item.title}</Text>
+          <Text style={styles.itemTitle} numberOfLines={1}>
+            {item.title}
+          </Text>
         </Pressable>
         {prompt ? (
           <Pressable
@@ -258,7 +306,11 @@ function ChecklistRow({ item, band, busy, onRun }: { item: ChecklistItem; band: 
             accessibilityState={{ disabled: busy }}
             disabled={busy}
             hitSlop={8}
-            style={({ pressed }) => [styles.runButton, busy && styles.dim, pressed && styles.pressed]}
+            style={({ pressed }) => [
+              styles.runButton,
+              busy && styles.dim,
+              pressed && styles.pressed,
+            ]}
             onPress={() => {
               haptics.sent();
               onRun(prompt);
@@ -271,13 +323,19 @@ function ChecklistRow({ item, band, busy, onRun }: { item: ChecklistItem; band: 
       {open ? (
         <Dissolve kind="row" dissolveKey={item.id}>
           <View style={styles.detail}>
-            {item.changedSinceCheck ? <Text style={styles.hint}>Code changed since this check</Text> : null}
+            {item.changedSinceCheck ? (
+              <Text style={styles.hint}>Code changed since this check</Text>
+            ) : null}
             <Text style={styles.dimText}>{item.summary ?? item.description}</Text>
             {item.findings.map((f) => (
-              <Text key={`f:${f}`} style={styles.dimText}>• {f}</Text>
+              <Text key={`f:${f}`} style={styles.dimText}>
+                • {f}
+              </Text>
             ))}
             {item.evidence.map((e) => (
-              <Text key={`e:${e}`} style={styles.hint}>{e}</Text>
+              <Text key={`e:${e}`} style={styles.hint}>
+                {e}
+              </Text>
             ))}
             {prompt && busy ? <Text style={styles.hint}>Agent is working</Text> : null}
           </View>
@@ -307,12 +365,20 @@ function ChecklistSheetView({
   const styles = makeStyles(palette);
   // Same in-band order as the desktop (status, then title), regrouped by state.
   const sorted = items ? groupChecklist(items).flatMap((g) => g.items) : [];
-  const bands = BANDS.map((band) => ({ band, items: sorted.filter((i) => BAND_OF[i.status] === band) })).filter((b) => b.items.length > 0);
+  const bands = BANDS.map((band) => ({
+    band,
+    items: sorted.filter((i) => BAND_OF[i.status] === band),
+  })).filter((b) => b.items.length > 0);
   const passing = sorted.filter((i) => i.status === "passed").length;
   const counted = sorted.filter((i) => i.status !== "not-applicable").length;
   let row = 0;
   return (
-    <Sheet visible={visible} label="Checklist" title={items ? `${passing} of ${counted} passing` : "Checklist"} onClose={onClose}>
+    <Sheet
+      visible={visible}
+      label="Checklist"
+      title={items ? `${passing} of ${counted} passing` : "Checklist"}
+      onClose={onClose}
+    >
       <StageScroll style={styles.scroll} contentContainerStyle={styles.body}>
         {error ? <Text style={styles.dimText}>{error}</Text> : null}
         {!items && !error ? <Text style={styles.dimText}>Loading…</Text> : null}
@@ -334,64 +400,115 @@ function ChecklistSheetView({
 }
 export const ChecklistSheet = memo(ChecklistSheetView);
 
-const makeStyles = themedStyles((p: Palette) => StyleSheet.create({
-  // Pew's globe fills the middle of its box; the rest is room to bounce,
-  // so the box overhangs the old icon's footprint instead of growing the row.
-  pew: { margin: -4 },
-  scroll: { maxHeight: 560 },
-  body: { gap: theme.space(3), paddingBottom: theme.space(2) },
-  planCard: { padding: theme.space(4), borderRadius: theme.radius.md },
-  sub: { color: p.color.textDim, fontSize: theme.font.small },
-  step: { flexDirection: "row", alignItems: "flex-start", gap: theme.space(3), paddingVertical: theme.space(3) },
-  stepNum: { width: theme.space(6), paddingTop: 2 },
-  stepText: { flex: 1, color: p.color.text, fontSize: theme.font.body },
-  ledChip: {
-    ...p.outline,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.space(2),
-    borderRadius: theme.radius.pill,
-    paddingHorizontal: theme.space(3),
-    paddingVertical: theme.space(1.5),
-  },
-  glyph: { width: 20, height: 20, borderRadius: 5, alignItems: "center", justifyContent: "center" },
-  glyphDue: { borderWidth: 1.5, borderStyle: "dashed", borderColor: p.color.attention, width: 16, height: 16, margin: 2, borderRadius: 3 },
-  row: { flexDirection: "row", gap: theme.space(2) },
-  input: {
-    minHeight: 80,
-    borderRadius: theme.radius.md,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: p.color.border,
-    backgroundColor: p.color.surface,
-    color: p.color.text,
-    fontSize: theme.font.body,
-    padding: theme.space(3),
-  },
-  half: { flex: 1 },
-  dim: { opacity: 0.5 },
-  pressed: { opacity: 0.7 },
-  strip: { flexDirection: "row", flexWrap: "wrap", gap: theme.space(2), paddingHorizontal: theme.gutter, paddingBottom: theme.space(2) },
-  chip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: theme.space(1.5),
-    borderRadius: theme.radius.pill,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: p.color.border,
-    backgroundColor: p.color.surface,
-    paddingHorizontal: theme.space(2.5),
-    paddingVertical: theme.space(1),
-  },
-  chipOn: { borderColor: p.color.accent, backgroundColor: p.color.accentSoft },
-  chipText: { color: p.color.textDim, fontSize: theme.font.small },
-  chipTextOn: { color: p.color.accent, fontWeight: "600" },
-  group: { gap: theme.space(1.5) },
-  groupTitle: { color: p.color.textDim, fontSize: theme.font.small, fontWeight: "600", paddingHorizontal: theme.space(1) },
-  itemTop: { flexDirection: "row", alignItems: "center", gap: theme.space(3), minHeight: theme.size.touch },
-  itemMain: { flex: 1, flexDirection: "row", alignItems: "center", gap: theme.space(3), paddingVertical: theme.space(2.5) },
-  itemTitle: { color: p.color.text, fontSize: theme.font.body },
-  detail: { gap: theme.space(1.5), paddingLeft: 20 + theme.space(3), paddingBottom: theme.space(3) },
-  dimText: { color: p.color.textDim, fontSize: theme.font.small },
-  hint: { color: p.color.textFaint, fontSize: theme.font.tiny },
-  runButton: { ...p.outline, borderRadius: theme.radius.pill, paddingHorizontal: theme.space(3), paddingVertical: theme.space(1) },
-}));
+const makeStyles = themedStyles((p: Palette) =>
+  StyleSheet.create({
+    // Pew's globe fills the middle of its box; the rest is room to bounce,
+    // so the box overhangs the old icon's footprint instead of growing the row.
+    pew: { margin: -4 },
+    scroll: { maxHeight: 560 },
+    body: { gap: theme.space(3), paddingBottom: theme.space(2) },
+    planCard: { padding: theme.space(4), borderRadius: theme.radius.md },
+    sub: { color: p.color.textDim, fontSize: theme.font.small },
+    step: {
+      flexDirection: "row",
+      alignItems: "flex-start",
+      gap: theme.space(3),
+      paddingVertical: theme.space(3),
+    },
+    stepNum: { width: theme.space(6), paddingTop: 2 },
+    stepText: { flex: 1, color: p.color.text, fontSize: theme.font.body },
+    ledChip: {
+      ...p.outline,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(2),
+      borderRadius: theme.radius.pill,
+      paddingHorizontal: theme.space(3),
+      paddingVertical: theme.space(1.5),
+    },
+    glyph: {
+      width: 20,
+      height: 20,
+      borderRadius: 5,
+      alignItems: "center",
+      justifyContent: "center",
+    },
+    glyphDue: {
+      borderWidth: 1.5,
+      borderColor: p.color.attention,
+      width: 16,
+      height: 16,
+      margin: 2,
+      borderRadius: 3,
+    },
+    row: { flexDirection: "row", gap: theme.space(2) },
+    input: {
+      minHeight: 80,
+      borderRadius: theme.radius.md,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: p.color.border,
+      backgroundColor: p.color.surface,
+      color: p.color.text,
+      fontSize: theme.font.body,
+      padding: theme.space(3),
+    },
+    half: { flex: 1 },
+    dim: { opacity: 0.5 },
+    pressed: { opacity: 0.7 },
+    strip: {
+      flexDirection: "row",
+      flexWrap: "wrap",
+      gap: theme.space(2),
+      paddingHorizontal: theme.gutter,
+      paddingBottom: theme.space(2),
+    },
+    chip: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(1.5),
+      borderRadius: theme.radius.pill,
+      borderWidth: StyleSheet.hairlineWidth,
+      borderColor: p.color.border,
+      backgroundColor: p.color.surface,
+      paddingHorizontal: theme.space(2.5),
+      paddingVertical: theme.space(1),
+    },
+    chipOn: { borderColor: p.color.accent, backgroundColor: p.color.accentSoft },
+    chipText: { color: p.color.textDim, fontSize: theme.font.small },
+    chipTextOn: { color: p.color.accent, fontWeight: "600" },
+    group: { gap: theme.space(1.5) },
+    groupTitle: {
+      color: p.color.textDim,
+      fontSize: theme.font.small,
+      fontWeight: "600",
+      paddingHorizontal: theme.space(1),
+    },
+    itemTop: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(3),
+      minHeight: theme.size.touch,
+    },
+    itemMain: {
+      flex: 1,
+      flexDirection: "row",
+      alignItems: "center",
+      gap: theme.space(3),
+      paddingVertical: theme.space(2.5),
+    },
+    itemTitle: { color: p.color.text, fontSize: theme.font.body },
+    detail: {
+      gap: theme.space(1.5),
+      paddingLeft: 20 + theme.space(3),
+      paddingBottom: theme.space(3),
+    },
+    dimText: { color: p.color.textDim, fontSize: theme.font.small },
+    hint: { color: p.color.textFaint, fontSize: theme.font.tiny },
+    runButton: {
+      ...p.outline,
+      borderRadius: theme.radius.pill,
+      paddingHorizontal: theme.space(3),
+      paddingVertical: theme.space(1),
+    },
+  }),
+);

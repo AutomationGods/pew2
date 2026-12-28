@@ -10,7 +10,8 @@ export interface AppearancePreference {
 }
 
 export const DEFAULT_APPEARANCE: AppearancePreference = {
-  // Dark + periwinkle is Ken's Stage look; upgrading must not change it.
+  // Dark is the default. "periwinkle" is a stored key from the old look and now
+  // means the palette's own accent, so saved choices keep working.
   mode: "dark",
   accent: "periwinkle",
 };

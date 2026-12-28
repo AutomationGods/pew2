@@ -11,7 +11,14 @@ import { haptics } from "./haptics";
 import { StageButton } from "./stage/StageButton";
 import { Sheet } from "./Sheet";
 import { FolderPicker } from "./FolderPicker";
-import { CHIP_LAYOUT, ContextChips, Field, INSTRUCTIONS_MAX, INSTRUCTIONS_PLACEHOLDER, StageInput } from "./NewGoalSheet";
+import {
+  CHIP_LAYOUT,
+  ContextChips,
+  Field,
+  INSTRUCTIONS_MAX,
+  INSTRUCTIONS_PLACEHOLDER,
+  StageInput,
+} from "./NewGoalSheet";
 import { KEN_COLOR } from "../pew/palette";
 import { withAlpha } from "../motion";
 import type { GoalResult, GoalState, GoalSummary } from "../ggState";
@@ -43,7 +50,18 @@ interface GoalSettingsSheetProps {
   online?: boolean;
 }
 
-function GoalSettingsSheetView({ visible, goal, state, onAction, results, modelOption, onClose, browse, onBrowse, online }: GoalSettingsSheetProps) {
+function GoalSettingsSheetView({
+  visible,
+  goal,
+  state,
+  onAction,
+  results,
+  modelOption,
+  onClose,
+  browse,
+  onBrowse,
+  online,
+}: GoalSettingsSheetProps) {
   const palette = usePalette();
   const styles = makeStyles(palette);
   const reduce = useReducedMotion();
@@ -107,63 +125,93 @@ function GoalSettingsSheetView({ visible, goal, state, onAction, results, modelO
   const models = [
     { value: "", name: "Same as GG Goals" },
     ...(modelOption?.options ?? []),
-    ...(model && !modelOption?.options?.some((o) => o.value === model) ? [{ value: model, name: model }] : []),
+    ...(model && !modelOption?.options?.some((o) => o.value === model)
+      ? [{ value: model, name: model }]
+      : []),
   ];
 
   return (
     // GG Goals' purple for everything lit here, the sheet's strip included.
     <AgentColorProvider value={KEN_COLOR}>
-    <Sheet visible={visible} label="Goal settings" title={goal?.name ?? "Goal"} onClose={onClose}>
-      <StageScroll style={styles.scroll} contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        {working ? <Text style={styles.locked} numberOfLines={1}>Pause the goal to change its settings</Text> : null}
-        <Field label="Instructions">
-          <StageInput
-            style={styles.multi}
-            value={instructions}
-            onChangeText={setInstructions}
-            maxLength={INSTRUCTIONS_MAX}
-            placeholder={INSTRUCTIONS_PLACEHOLDER}
-            multiline
-            editable={!working}
+      <Sheet visible={visible} label="Goal settings" title={goal?.name ?? "Goal"} onClose={onClose}>
+        <StageScroll
+          style={styles.scroll}
+          contentContainerStyle={styles.body}
+          keyboardShouldPersistTaps="handled"
+        >
+          {working ? (
+            <Text style={styles.locked} numberOfLines={1}>
+              Pause the goal to change its settings
+            </Text>
+          ) : null}
+          <Field label="Instructions">
+            <StageInput
+              style={styles.multi}
+              value={instructions}
+              onChangeText={setInstructions}
+              maxLength={INSTRUCTIONS_MAX}
+              placeholder={INSTRUCTIONS_PLACEHOLDER}
+              multiline
+              editable={!working}
+            />
+          </Field>
+          <Field label="Context">
+            <ContextChips chosen={context} onChange={setContext} disabled={working} />
+            {visible && !working && (
+              <Reanimated.View layout={reduce ? undefined : CHIP_LAYOUT}>
+                <FolderPicker
+                  chosen={context}
+                  onChange={setContext}
+                  browse={browse}
+                  onBrowse={onBrowse}
+                  online={online}
+                  allowFiles
+                  hideChosen
+                />
+              </Reanimated.View>
+            )}
+          </Field>
+          <Field label="Workers model">
+            <View style={styles.chips}>
+              {models.map((option) => {
+                const selected = option.value === model;
+                return (
+                  <Pressable
+                    key={option.value || "same"}
+                    accessibilityRole="radio"
+                    accessibilityState={{ selected, disabled: working }}
+                    disabled={working}
+                    style={[
+                      styles.option,
+                      selected ? styles.optionOn : palette.outline,
+                      working && styles.off,
+                    ]}
+                    onPress={() => {
+                      haptics.select();
+                      setModel(option.value);
+                    }}
+                  >
+                    <Text
+                      style={[styles.optionText, selected && styles.optionTextOn]}
+                      numberOfLines={1}
+                    >
+                      {option.name}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Field>
+          {error ? <Text style={styles.error}>{error}</Text> : null}
+          {/* save() plays the haptic. */}
+          <StageButton
+            disabled={!canSave}
+            feel="none"
+            label={pending.length > 0 ? "Saving…" : "Save"}
+            onPress={save}
           />
-        </Field>
-        <Field label="Context">
-          <ContextChips chosen={context} onChange={setContext} disabled={working} />
-          {visible && !working && (
-            <Reanimated.View layout={reduce ? undefined : CHIP_LAYOUT}>
-              <FolderPicker chosen={context} onChange={setContext} browse={browse} onBrowse={onBrowse} online={online} allowFiles hideChosen />
-            </Reanimated.View>
-          )}
-        </Field>
-        <Field label="Workers model">
-          <View style={styles.chips}>
-            {models.map((option) => {
-              const selected = option.value === model;
-              return (
-                <Pressable
-                  key={option.value || "same"}
-                  accessibilityRole="radio"
-                  accessibilityState={{ selected, disabled: working }}
-                  disabled={working}
-                  style={[styles.option, selected ? styles.optionOn : palette.outline, working && styles.off]}
-                  onPress={() => {
-                    haptics.select();
-                    setModel(option.value);
-                  }}
-                >
-                  <Text style={[styles.optionText, selected && styles.optionTextOn]} numberOfLines={1}>
-                    {option.name}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
-        </Field>
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {/* save() plays the haptic. */}
-        <StageButton color={KEN_COLOR} disabled={!canSave} feel="none" label={pending.length > 0 ? "Saving…" : "Save"} onPress={save} />
-      </StageScroll>
-    </Sheet>
+        </StageScroll>
+      </Sheet>
     </AgentColorProvider>
   );
 }
@@ -173,19 +221,27 @@ function goalInstructions(goal: GoalSummary): string {
   return goal.instructions ?? "";
 }
 
-const makeStyles = themedStyles((p: Palette) => StyleSheet.create({
-  scroll: { maxHeight: 560 },
-  body: { gap: theme.space(5), paddingBottom: theme.space(2) },
-  locked: { color: p.color.attention, fontSize: theme.font.small },
-  multi: { minHeight: 88, textAlignVertical: "top" },
-  chips: { flexDirection: "row", flexWrap: "wrap", gap: theme.space(2) },
-  option: { paddingHorizontal: theme.space(3), paddingVertical: theme.space(2), borderRadius: theme.radius.pill, borderWidth: 1, borderColor: "transparent" },
-  optionOn: { borderColor: KEN_COLOR, backgroundColor: withAlpha(KEN_COLOR, 0.1) },
-  optionText: { color: p.color.textDim, fontSize: theme.font.small },
-  optionTextOn: { color: p.color.text },
-  off: { opacity: 0.5 },
-  error: { color: p.color.danger, fontSize: theme.font.small },
-  pressed: { opacity: 0.7 },
-}));
+const makeStyles = themedStyles((p: Palette) =>
+  StyleSheet.create({
+    scroll: { maxHeight: 560 },
+    body: { gap: theme.space(5), paddingBottom: theme.space(2) },
+    locked: { color: p.color.attention, fontSize: theme.font.small },
+    multi: { minHeight: 88, textAlignVertical: "top" },
+    chips: { flexDirection: "row", flexWrap: "wrap", gap: theme.space(2) },
+    option: {
+      paddingHorizontal: theme.space(3),
+      paddingVertical: theme.space(2),
+      borderRadius: theme.radius.pill,
+      borderWidth: 1,
+      borderColor: "transparent",
+    },
+    optionOn: { borderColor: KEN_COLOR, backgroundColor: withAlpha(KEN_COLOR, 0.1) },
+    optionText: { color: p.color.textDim, fontSize: theme.font.small },
+    optionTextOn: { color: p.color.text },
+    off: { opacity: 0.5 },
+    error: { color: p.color.danger, fontSize: theme.font.small },
+    pressed: { opacity: 0.7 },
+  }),
+);
 
 export const GoalSettingsSheet = memo(GoalSettingsSheetView);
